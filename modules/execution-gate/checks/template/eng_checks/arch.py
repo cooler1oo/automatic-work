@@ -160,7 +160,11 @@ def _module_matches(module: str, rule_target: str) -> bool:
     if mod.startswith("node:"):
         candidates.append(mod[5:])
 
-    target_slash = target.replace(".", "/") if "/" not in target and not target.startswith("@") else target
+    target_slash = (
+        target.replace(".", "/")
+        if "/" not in target and not target.startswith("@")
+        else target
+    )
     target_dot = target.replace("/", ".")
 
     for cand in candidates:
@@ -173,7 +177,9 @@ def _module_matches(module: str, rule_target: str) -> bool:
             return True
         if "/" in cand_clean:
             cand_no_ext = _strip_ts_ext(cand_clean)
-            if cand_no_ext == target_slash or cand_no_ext.startswith(target_slash + "/"):
+            if cand_no_ext == target_slash or cand_no_ext.startswith(
+                target_slash + "/"
+            ):
                 return True
             cand_dot = cand_no_ext.replace("/", ".")
             if cand_dot == target_dot or cand_dot.startswith(target_dot + "."):
@@ -199,7 +205,11 @@ def _extract_imports_and_strings(
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
-        return [], [], [Violation(rel_path, exc.lineno or 0, "语法", f"无法解析：{exc.msg}")]
+        return (
+            [],
+            [],
+            [Violation(rel_path, exc.lineno or 0, "语法", f"无法解析：{exc.msg}")],
+        )
     return _imports(tree), _strings(tree), []
 
 
@@ -269,7 +279,16 @@ def check_file(
     return out
 
 
-SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "dist", "build", ".next"}
+SKIP_DIRS = {
+    ".git",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    "dist",
+    "build",
+    ".next",
+}
 SOURCE_EXTS = frozenset({".py"}) | TS_JS_EXTS
 
 
@@ -300,7 +319,9 @@ def scan(root: Path, rules: dict[str, object] | None = None) -> list[Violation]:
             rel = path.relative_to(root).as_posix()
             scanned += 1
             out.extend(
-                check_file(rel, path.read_text(encoding="utf-8", errors="replace"), active)
+                check_file(
+                    rel, path.read_text(encoding="utf-8", errors="replace"), active
+                )
             )
 
     if scanned == 0 and dirs != ["."]:

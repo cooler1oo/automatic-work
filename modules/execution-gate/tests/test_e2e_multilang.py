@@ -22,7 +22,9 @@ ADAPTER = ROOT / "scripts" / "agate.py"
 CHECKS_RUN = ROOT / "checks" / "run.py"
 
 
-def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+def _git(
+    repo: Path, *args: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
     proc = subprocess.run(
         ["git", *args],
         cwd=repo,
@@ -33,7 +35,9 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
         timeout=30,
     )
     if check and proc.returncode != 0:
-        raise AssertionError(f"git {' '.join(args)} failed: {proc.stdout}\n{proc.stderr}")
+        raise AssertionError(
+            f"git {' '.join(args)} failed: {proc.stdout}\n{proc.stderr}"
+        )
     return proc
 
 
@@ -103,7 +107,9 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
     repo = tmp_path / "py-app"
     _init_git_repo(repo, remote=bare)
 
-    (repo / "pyproject.toml").write_text('[project]\nname = "py-app"\n', encoding="utf-8")
+    (repo / "pyproject.toml").write_text(
+        '[project]\nname = "py-app"\n', encoding="utf-8"
+    )
     (repo / "README.md").write_text("# py-app\n\nClean docs.\n", encoding="utf-8")
     (repo / "src" / "service").mkdir(parents=True)
     (repo / "src" / "data").mkdir(parents=True)
@@ -111,7 +117,9 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
     app_py = repo / "src" / "service" / "app.py"
     app_py.write_text("def greet() -> str:\n    return 'ok'\n", encoding="utf-8")
     (repo / "src" / "data" / "repo.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (repo / "tests" / "test_app.py").write_text("def test_ok() -> None:\n    assert True\n", encoding="utf-8")
+    (repo / "tests" / "test_app.py").write_text(
+        "def test_ok() -> None:\n    assert True\n", encoding="utf-8"
+    )
 
     state_dir = tmp_path / "state"
     adopted_file = tmp_path / "adopted.json"
@@ -132,13 +140,16 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
     (repo / "layer_rules.toml").write_text(
         'dirs = ["src"]\n'
         'write_sql_allowed_prefixes = ["src/data/"]\n'
-        '[[import_deny]]\n'
+        "[[import_deny]]\n"
         'path_prefix = "src/service/"\n'
         'layer = "service 层"\n'
         'modules = ["src.data"]\n',
         encoding="utf-8",
     )
-    app_py.write_text("from src.data import repo\n\ndef greet() -> int:\n    return repo.VALUE\n", encoding="utf-8")
+    app_py.write_text(
+        "from src.data import repo\n\ndef greet() -> int:\n    return repo.VALUE\n",
+        encoding="utf-8",
+    )
     r_arch_fail = _run_checks(["--mode", "arch", "--target", str(repo)], adopted_file)
     assert r_arch_fail.returncode == 1, r_arch_fail.stdout + r_arch_fail.stderr
     assert "src.data" in r_arch_fail.stdout, r_arch_fail.stdout
@@ -149,7 +160,13 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
 
     # 提交并推送后验证 --mode all 通过
     _git(repo, "add", ".")
-    _git(repo, "commit", "--no-verify", "-m", "chore: bootstrap py-app\n\n初始化项目。\n验证：e2e 初始化。")
+    _git(
+        repo,
+        "commit",
+        "--no-verify",
+        "-m",
+        "chore: bootstrap py-app\n\n初始化项目。\n验证：e2e 初始化。",
+    )
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     _git(repo, "push", "-u", "origin", branch)
     r_all = _run_checks(["--mode", "all", "--target", str(repo)], adopted_file)
@@ -157,7 +174,9 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
 
     # 3) Hook Adapter 全流程：SessionStart -> 混淆编码命令拦截(US2) -> INV -> 分层验证 -> Stop 放行
     sid = str(uuid.uuid4())
-    out, _ = _run_hook("session", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    out, _ = _run_hook(
+        "session", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     assert out == {}, out
 
     out_enc, _ = _run_hook(
@@ -167,7 +186,9 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
             "cwd": str(repo),
             "toolCall": {
                 "name": "run_command",
-                "args": {"CommandLine": "powershell -EncodedCommand !!!not-valid-base64!!!"},
+                "args": {
+                    "CommandLine": "powershell -EncodedCommand !!!not-valid-base64!!!"
+                },
             },
         },
         state_dir,
@@ -229,13 +250,18 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
         {
             "conversationId": sid,
             "cwd": str(repo),
-            "toolCall": {"name": "run_command", "args": {"CommandLine": "ruff check ."}},
+            "toolCall": {
+                "name": "run_command",
+                "args": {"CommandLine": "ruff check ."},
+            },
             "output": "All checks passed!",
         },
         state_dir,
         adopted_file,
     )
-    out_stop_block, _ = _run_hook("stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    out_stop_block, _ = _run_hook(
+        "stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     assert out_stop_block.get("decision") == "continue", out_stop_block
 
     # 跑真实测试通过后 Stop 放行
@@ -250,7 +276,9 @@ def test_e2e_python_only_repo(tmp_path: Path) -> None:
         state_dir,
         adopted_file,
     )
-    out_stop_pass, _ = _run_hook("stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    out_stop_pass, _ = _run_hook(
+        "stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     assert out_stop_pass == {}, out_stop_pass
 
 
@@ -261,14 +289,22 @@ def test_e2e_ts_js_only_repo(tmp_path: Path) -> None:
     repo = tmp_path / "ts-app"
     _init_git_repo(repo, remote=bare)
 
-    (repo / "package.json").write_text('{"name":"ts-app","scripts":{"test":"vitest run"}}\n', encoding="utf-8")
-    (repo / "tsconfig.json").write_text('{"compilerOptions":{"strict":true}}\n', encoding="utf-8")
+    (repo / "package.json").write_text(
+        '{"name":"ts-app","scripts":{"test":"vitest run"}}\n', encoding="utf-8"
+    )
+    (repo / "tsconfig.json").write_text(
+        '{"compilerOptions":{"strict":true}}\n', encoding="utf-8"
+    )
     (repo / "src" / "ui").mkdir(parents=True)
     (repo / "src" / "server").mkdir(parents=True)
     app_tsx = repo / "src" / "ui" / "App.tsx"
     app_tsx.write_text("export function App() { return 'ok'; }\n", encoding="utf-8")
-    (repo / "src" / "server" / "db.ts").write_text("export const db = {};\n", encoding="utf-8")
-    (repo / "src" / "ui" / "App.test.tsx").write_text("export const testPlaceholder = true;\n", encoding="utf-8")
+    (repo / "src" / "server" / "db.ts").write_text(
+        "export const db = {};\n", encoding="utf-8"
+    )
+    (repo / "src" / "ui" / "App.test.tsx").write_text(
+        "export const testPlaceholder = true;\n", encoding="utf-8"
+    )
 
     state_dir = tmp_path / "state"
     adopted_file = tmp_path / "adopted.json"
@@ -311,13 +347,15 @@ def test_e2e_ts_js_only_repo(tmp_path: Path) -> None:
     # 3) Layer Rule (--mode arch) 拦截前端越层导入 server
     (repo / "layer_rules.toml").write_text(
         'dirs = ["src"]\n'
-        '[[import_deny]]\n'
+        "[[import_deny]]\n"
         'path_prefix = "src/ui/"\n'
         'layer = "前端 UI 层"\n'
         'modules = ["src/server"]\n',
         encoding="utf-8",
     )
-    app_tsx.write_text('import { db } from "../server/db";\nexport const x = db;\n', encoding="utf-8")
+    app_tsx.write_text(
+        'import { db } from "../server/db";\nexport const x = db;\n', encoding="utf-8"
+    )
     r_arch_fail = _run_checks(["--mode", "arch", "--target", str(repo)], adopted_file)
     assert r_arch_fail.returncode == 1, r_arch_fail.stdout + r_arch_fail.stderr
     assert "server" in r_arch_fail.stdout, r_arch_fail.stdout
@@ -328,34 +366,56 @@ def test_e2e_ts_js_only_repo(tmp_path: Path) -> None:
 
     # 4) 缺失 tsc 时 --mode all 显式告警而非静默跳过
     _git(repo, "add", ".")
-    _git(repo, "commit", "--no-verify", "-m", "chore: bootstrap ts-app\n\n初始化 TS 项目。\n验证：e2e 初始化。")
+    _git(
+        repo,
+        "commit",
+        "--no-verify",
+        "-m",
+        "chore: bootstrap ts-app\n\n初始化 TS 项目。\n验证：e2e 初始化。",
+    )
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     _git(repo, "push", "-u", "origin", branch)
 
     # 仅保留 git 所在目录，确保 PATH 中无全局 tsc
-    git_bin = Path(subprocess.check_output(["where" if os.name == "nt" else "which", "git"], text=True).splitlines()[0]).parent
+    git_bin = Path(
+        subprocess.check_output(
+            ["where" if os.name == "nt" else "which", "git"], text=True
+        ).splitlines()[0]
+    ).parent
     r_all_no_tsc = _run_checks(
         ["--mode", "all", "--target", str(repo)],
         adopted_file,
         env_override={"PATH": str(git_bin)},
     )
     assert r_all_no_tsc.returncode == 0, r_all_no_tsc.stdout + r_all_no_tsc.stderr
-    assert "WARNING" in r_all_no_tsc.stdout and "tsconfig.json" in r_all_no_tsc.stdout and "tsc" in r_all_no_tsc.stdout, (
-        r_all_no_tsc.stdout
-    )
+    assert (
+        "WARNING" in r_all_no_tsc.stdout
+        and "tsconfig.json" in r_all_no_tsc.stdout
+        and "tsc" in r_all_no_tsc.stdout
+    ), r_all_no_tsc.stdout
 
     # 5) Hook Adapter：修改前端文件后，仅跑测试仍需浏览器验证，内置 browser subagent 放行(US12)
     sid = str(uuid.uuid4())
-    _run_hook("session", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    _run_hook(
+        "session", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     _run_hook(
         "post",
-        {"conversationId": sid, "cwd": str(repo), "toolCall": {"name": "read_file", "args": {"Path": str(app_tsx)}}},
+        {
+            "conversationId": sid,
+            "cwd": str(repo),
+            "toolCall": {"name": "read_file", "args": {"Path": str(app_tsx)}},
+        },
         state_dir,
         adopted_file,
     )
     _run_hook(
         "post",
-        {"conversationId": sid, "cwd": str(repo), "toolCall": {"name": "edit_file", "args": {"Path": str(app_tsx)}}},
+        {
+            "conversationId": sid,
+            "cwd": str(repo),
+            "toolCall": {"name": "edit_file", "args": {"Path": str(app_tsx)}},
+        },
         state_dir,
         adopted_file,
     )
@@ -370,7 +430,9 @@ def test_e2e_ts_js_only_repo(tmp_path: Path) -> None:
         state_dir,
         adopted_file,
     )
-    out_need_browser, _ = _run_hook("stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    out_need_browser, _ = _run_hook(
+        "stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     assert out_need_browser.get("decision") == "continue", out_need_browser
     reason_upper = str(out_need_browser.get("reason") or "").upper()
     assert "FRONTEND" in reason_upper or "CHROME" in reason_upper, out_need_browser
@@ -380,12 +442,17 @@ def test_e2e_ts_js_only_repo(tmp_path: Path) -> None:
         {
             "conversationId": sid,
             "cwd": str(repo),
-            "toolCall": {"name": "invoke_subagent", "args": {"TypeName": "browser", "Prompt": "verify UI"}},
+            "toolCall": {
+                "name": "invoke_subagent",
+                "args": {"TypeName": "browser", "Prompt": "verify UI"},
+            },
         },
         state_dir,
         adopted_file,
     )
-    out_pass, _ = _run_hook("stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file)
+    out_pass, _ = _run_hook(
+        "stop", {"conversationId": sid, "cwd": str(repo)}, state_dir, adopted_file
+    )
     assert out_pass == {}, out_pass
 
 
@@ -399,50 +466,72 @@ def test_e2e_monorepo_fullstack_repo(tmp_path: Path) -> None:
     # backend/ (Python) + frontend/ (TS/JS)
     (repo / "backend" / "api").mkdir(parents=True)
     (repo / "backend" / "db").mkdir(parents=True)
-    (repo / "backend" / "pyproject.toml").write_text('[project]\nname = "backend"\n', encoding="utf-8")
+    (repo / "backend" / "pyproject.toml").write_text(
+        '[project]\nname = "backend"\n', encoding="utf-8"
+    )
     py_api = repo / "backend" / "api" / "handler.py"
     py_api.write_text("def handle() -> str:\n    return 'ok'\n", encoding="utf-8")
     (repo / "backend" / "db" / "store.py").write_text("STORE = {}\n", encoding="utf-8")
 
     (repo / "frontend" / "src").mkdir(parents=True)
-    (repo / "frontend" / "package.json").write_text('{"name":"frontend"}\n', encoding="utf-8")
+    (repo / "frontend" / "package.json").write_text(
+        '{"name":"frontend"}\n', encoding="utf-8"
+    )
     ts_view = repo / "frontend" / "src" / "view.ts"
     ts_view.write_text("export const view = 'ok';\n", encoding="utf-8")
-    (repo / "frontend" / "src" / "server_only.ts").write_text("export const secret = 1;\n", encoding="utf-8")
+    (repo / "frontend" / "src" / "server_only.ts").write_text(
+        "export const secret = 1;\n", encoding="utf-8"
+    )
 
     adopted_file = tmp_path / "adopted.json"
 
     # 1) 从子目录调用 --status 与 --install，自动向上定位 .git 根并识别 fullstack Profile
-    r_status0 = _run_checks(["--status", "--target", str(repo / "frontend" / "src")], adopted_file)
+    r_status0 = _run_checks(
+        ["--status", "--target", str(repo / "frontend" / "src")], adopted_file
+    )
     assert r_status0.returncode == 1, r_status0.stdout + r_status0.stderr
     assert "Language Profile: fullstack" in r_status0.stdout, r_status0.stdout
-    assert "backend" in r_status0.stdout and "frontend" in r_status0.stdout, r_status0.stdout
+    assert "backend" in r_status0.stdout and "frontend" in r_status0.stdout, (
+        r_status0.stdout
+    )
 
-    r_install = _run_checks(["--install", "--target", str(repo / "backend" / "api")], adopted_file)
+    r_install = _run_checks(
+        ["--install", "--target", str(repo / "backend" / "api")], adopted_file
+    )
     assert r_install.returncode == 0, r_install.stdout + r_install.stderr
     assert (repo / "layer_rules.toml").is_file()
     assert (repo / ".pre-commit-config.yaml").is_file()
 
-    r_status1 = _run_checks(["--status", "--target", str(repo / "frontend")], adopted_file)
+    r_status1 = _run_checks(
+        ["--status", "--target", str(repo / "frontend")], adopted_file
+    )
     assert r_status1.returncode == 0, r_status1.stdout + r_status1.stderr
 
     # 2) 跨语言共享 Layer Rule 同时拦截 Python 与 TS/JS 违规
     (repo / "layer_rules.toml").write_text(
         'dirs = ["backend", "frontend"]\n'
-        '[[import_deny]]\n'
+        "[[import_deny]]\n"
         'path_prefix = "backend/api/"\n'
         'layer = "backend api 层"\n'
         'modules = ["backend.db"]\n\n'
-        '[[import_deny]]\n'
+        "[[import_deny]]\n"
         'path_prefix = "frontend/src/"\n'
         'layer = "frontend UI 层"\n'
         'modules = ["frontend/src/server_only"]\n',
         encoding="utf-8",
     )
-    py_api.write_text("from backend.db import store\n\ndef handle() -> dict:\n    return store.STORE\n", encoding="utf-8")
-    ts_view.write_text('import { secret } from "./server_only";\nexport const view = secret;\n', encoding="utf-8")
+    py_api.write_text(
+        "from backend.db import store\n\ndef handle() -> dict:\n    return store.STORE\n",
+        encoding="utf-8",
+    )
+    ts_view.write_text(
+        'import { secret } from "./server_only";\nexport const view = secret;\n',
+        encoding="utf-8",
+    )
 
-    r_arch_fail = _run_checks(["--mode", "arch", "--target", str(repo / "frontend")], adopted_file)
+    r_arch_fail = _run_checks(
+        ["--mode", "arch", "--target", str(repo / "frontend")], adopted_file
+    )
     assert r_arch_fail.returncode == 1, r_arch_fail.stdout + r_arch_fail.stderr
     assert "backend/api/handler.py" in r_arch_fail.stdout, r_arch_fail.stdout
     assert "frontend/src/view.ts" in r_arch_fail.stdout, r_arch_fail.stdout
@@ -455,9 +544,17 @@ def test_e2e_monorepo_fullstack_repo(tmp_path: Path) -> None:
 
     # 3) 人机解耦提交流程：无任何 Agent 会话状态文件，人类通过真实 Git 钩子提交并推送
     _git(repo, "add", ".")
-    _git(repo, "commit", "--no-verify", "-m", "chore: install checks\n\n初始化全栈仓库。\n验证：e2e 初始化。")
+    _git(
+        repo,
+        "commit",
+        "--no-verify",
+        "-m",
+        "chore: install checks\n\n初始化全栈仓库。\n验证：e2e 初始化。",
+    )
 
-    (repo / "README.md").write_text("# Fullstack Monorepo\n\nHuman edit.\n", encoding="utf-8")
+    (repo / "README.md").write_text(
+        "# Fullstack Monorepo\n\nHuman edit.\n", encoding="utf-8"
+    )
     _git(repo, "add", "README.md")
     _git(
         repo,
@@ -468,7 +565,9 @@ def test_e2e_monorepo_fullstack_repo(tmp_path: Path) -> None:
     branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     _git(repo, "push", "-u", "origin", branch)
 
-    r_all = _run_checks(["--mode", "all", "--target", str(repo / "backend")], adopted_file)
+    r_all = _run_checks(
+        ["--mode", "all", "--target", str(repo / "backend")], adopted_file
+    )
     assert r_all.returncode == 0, r_all.stdout + r_all.stderr
 
 
@@ -478,21 +577,30 @@ def test_release_hygiene_no_local_paths_or_runtime_artifacts() -> None:
     assert tracked, "git ls-files should not be empty"
 
     forbidden_artifacts = [
-        f for f in tracked if f.startswith("data/") or f == "adopted.json" or "__pycache__" in f or f.endswith(".pyc")
+        f
+        for f in tracked
+        if f.startswith("data/")
+        or f == "adopted.json"
+        or "__pycache__" in f
+        or f.endswith(".pyc")
     ]
-    assert not forbidden_artifacts, f"Tracked runtime artifacts found: {forbidden_artifacts}"
+    assert not forbidden_artifacts, (
+        f"Tracked runtime artifacts found: {forbidden_artifacts}"
+    )
 
     local_path_patterns = [
-        re.compile(r"C:\\Users\\39681", re.I),
-        re.compile(r"antigravity[\\/]闸门", re.I),
-        re.compile(r"D:\\python\\python\.exe", re.I),
+        re.compile(
+            r"[A-Za-z]:\\Users\\(?!<user>|example|alice|bob|test)[^\\\s\"'`]+", re.I
+        ),
+        re.compile(r"[A-Za-z]:\\python\\python\.exe", re.I),
     ]
+    self_file = Path(__file__).resolve()
     hits: list[str] = []
     for rel in tracked:
-        # 排除本测试文件自身包含的正则字面量
-        if rel == "tests/test_e2e_multilang.py":
+        file_path = ROOT / rel
+        if not file_path.is_file() or file_path.resolve() == self_file:
             continue
-        text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+        text = file_path.read_text(encoding="utf-8", errors="replace")
         for lineno, line in enumerate(text.splitlines(), 1):
             if any(pat.search(line) for pat in local_path_patterns):
                 hits.append(f"{rel}:{lineno}: {line.strip()[:120]}")

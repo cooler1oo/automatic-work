@@ -483,7 +483,11 @@ def extract_ts_imports(source: str) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
     for match in _TS_IMPORT_RE.finditer(stripped):
         group_name = next(
-            (name for name in ("m1", "m2", "m3", "m4") if match.group(name) is not None),
+            (
+                name
+                for name in ("m1", "m2", "m3", "m4")
+                if match.group(name) is not None
+            ),
             None,
         )
         if group_name is None:
