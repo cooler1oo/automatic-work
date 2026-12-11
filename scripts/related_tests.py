@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import ast
+import io
 import os
 import subprocess
 import sys
@@ -105,7 +106,7 @@ def imports_of(p: Path, mod: str | None) -> set[str]:
     pkg = (mod or "").split(".")
     if p.name != "__init__.py":
         pkg = pkg[:-1]
-    out = set()
+    out: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             out.update(a.name for a in node.names)
@@ -136,7 +137,8 @@ def only_slow(p: Path) -> bool:
 
 
 def main() -> int:
-    sys.stdout.reconfigure(line_buffering=True)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(line_buffering=True)
     base = sys.argv[1] if len(sys.argv) > 1 else default_base()
     changed = [
         f for f in git("diff", "--name-only", f"{base}...HEAD").splitlines() if f
