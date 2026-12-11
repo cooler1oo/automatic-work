@@ -307,8 +307,19 @@ def do_post(inp):
         else:
             payload["tool_response"] = {"exit_code": 0, "output": out_text}
         ok = True
-    _call(gate_core.cmd_post, payload, ok)
-    emit({})
+    _CAPTURE.clear()
+    _code, err = _call(gate_core.cmd_post, payload, ok)
+    if err.strip():
+        sys.stderr.write(err.strip() + "\n")
+        sys.stderr.flush()
+    emit(dict(_CAPTURE) if _CAPTURE else {})
+
+
+def do_reset_circuit(inp):
+    sid = _session(inp)
+    reason = str(inp.get("reason") or "")
+    result = gate_core.reset_circuit(sid, via="command", reason=reason)
+    emit(result)
 
 
 def do_stop(inp):
@@ -350,6 +361,8 @@ def main(argv):
         do_post(inp)
     elif sub == "stop":
         do_stop(inp)
+    elif sub == "reset-circuit":
+        do_reset_circuit(inp)
     else:
         emit({})
     return 0
