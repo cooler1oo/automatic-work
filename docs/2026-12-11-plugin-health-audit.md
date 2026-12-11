@@ -12,11 +12,11 @@
 | `agy-dart` | `1.21.18` | `1.21.18` | 最新（2026-12-10） | 无 | 保留现状，不混装 `agy-fast`（见 [ADR-0001](adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)） |
 | `antigravity-zh-prompt` | `1.0.0` | `1.0.0` | 最新 | 无 | 保留现状 |
 | `execution-gate` | `1.5.0` | `1.5.0`（含本机编码修复） | 最新（`b78b389`） | 新增 Windows GBK `stdio` 兼容修复 | 已修复 `checks/run.py` 在 GBK 终端报 `UnicodeEncodeError` 的实坑并跑通测试 |
-| `chrome-devtools-plugin` | `1.10.1` | 待官方市场一键更新 | 上游 `v1.16.0`（2026-12-09） | 无 | 无本地改造，可在 Antigravity 插件管理器直接更新 |
+| `chrome-devtools-plugin` | `1.10.1` | 保持暂不升级（待定去留） | 上游 `v1.16.0`（2026-12-09） | 仅含 6 个调试 `SKILL.md`，**无 `mcp_config.json` 且当前未挂载 `chrome-devtools` MCP** | 平时用内置 `browser` 子代理即可；若不另配 `chrome-devtools-mcp` 服务端，可保持不动或直接停用 |
 | `mattpocock-skills` | `fe3b143`（11-30） | `de544d8`（12-10） | **已安全升级至最新** | 保留全部 4 类 Antigravity 适配改造 | 已通过 stash + fast-forward + 人工解冲突升级，27 个技能完整可用 |
 | `ponytail` | `ebd8654`（11-22） | `14f133a`（12-11） | **已安全升级至最新** | 保留全部 3 类 Antigravity 适配改造 | 已 0 冲突快进升级，Windows 钩子测试 13/13 通过 |
 | `agent-skills` | `0.7.0` | `0.7.0` | 裁剪自建版 | 仅留 4 个工程专项技能 | 保留现状，无冲突 |
-| `obsidian-prism` | `1.0.8` | 待确认升级 | **落后**（上游 `RMvdesi/obsidian-prism` 已发布 `v1.0.9`，2026-12-09） | 保留用户配置（`install-manifest.json` 声明保护 `config.json` / `custom.css` / `wallpapers/`） | 含 Antigravity `v2.37–v2.39` 兼容、统一 `Prism Dock` 与新频道，建议升级 |
+| `obsidian-prism` | `1.0.8` | **`1.0.9`（已升级）** | **已安全升级至 `v1.0.9`**（2026-12-09） | 保留全部用户配置（`preservedConfig: true`） | 官方 `npm run install:plugin` 部署完成，`--status` 自检守护/思考翻译/壁纸通道全部就绪 |
 | `user-preferences` | `1.0.0` | `1.0.0` | 个人自建 | 无 | 保留现状 |
 
 ---
@@ -27,8 +27,8 @@
 
 | Skill 名称 | 所在目录 | 上游来源 / 本机锚点 | 上游最新状态 | 是否本机改造 | 客观建议 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `ui-styling` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill@11ca2b3bdd` | **落后**：`ad81b313fe`（2026-12-07）修复 Windows 非 UTF-8 stdout 崩溃（#650） | 否 | **建议更新** |
-| `ui-ux-pro-max` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill`（无 `.source.json`） | 最新 Release `v2.15.0`（主分支持续更新） | 未标记 | 建议核对是否需同步最新版 |
+| `ui-styling` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill@95b29e8302` | **已安全升级至最新**（含 Windows 非 UTF-8 stdout 崩溃修复 #650） | 否 | 已同步最新并更新 `.source.json` |
+| `ui-ux-pro-max` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill`（待确认升级） | 实测差 19 个内容变更 + 9 个新增文件（含 `pyside6-qss.csv`、中文检索别名与暗色模式误判修复） | 否（无独有本地文件） | **强烈建议同步最新** |
 | `humanizer-zh` | `~/.gemini/config/skills/` | 无 `.source.json` | 本地版 | **是**（存在 `.skill-policy-backup` 与 `SKILL.md.bak-manual-20261129-1320`） | **严禁覆盖**，保留本地改写 |
 | `skill-authoring` | `~/.gemini/config/skills/` | `anthropics/skills@e4bb5d960d` (`base`) | 该目录最新停在 2026-04-20（仅版权头） | **是**（中文深度改写版） | 无需更新，保留本地版 |
 | `mermaid-diagrams` | `~/.gemini/config/skills/` | `softaworks/agent-toolkit@3027f20f31` | 该目录最后改动 2026-02-01（已是最新） | 否 | 无需更新 |
