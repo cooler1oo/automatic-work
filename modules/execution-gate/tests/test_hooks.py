@@ -137,9 +137,16 @@ def test_hooks_session_command_executes_from_plugin_root(tmp_path: Path) -> None
 
 
 def test_related_tests_covers_plugin_core_paths() -> None:
-    sys.path.insert(0, str(PLUGIN / "scripts"))
+    repo_root = PLUGIN.parents[1]
+    sys.path.insert(0, str(repo_root / "scripts"))
     import related_tests
 
     assert {"hooks.json", "plugin.json"} <= related_tests.RUN_ALL_FILES
-    assert any("scripts/agate.py".startswith(p) for p in related_tests.RUN_ALL_PREFIXES)
-    assert any("checks/run.py".startswith(p) for p in related_tests.RUN_ALL_PREFIXES)
+    assert any(
+        "modules/execution-gate/scripts/agate.py".startswith(p)
+        for p in related_tests.RUN_ALL_PREFIXES
+    )
+    assert any(
+        "modules/execution-gate/checks/run.py".startswith(p)
+        for p in related_tests.RUN_ALL_PREFIXES
+    )

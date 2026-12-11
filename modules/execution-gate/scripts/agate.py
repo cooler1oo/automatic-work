@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from typing import Any
 import contextlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +29,7 @@ os.environ.setdefault("GATE_LOG_DIR", DATA_DIR)
 sys.path.insert(0, HERE)
 import gate_core  # noqa: E402
 
-_CAPTURE = {}
+_CAPTURE: dict[str, Any] = {}
 
 
 def _capture(obj, ascii_only=True):
@@ -74,7 +75,11 @@ def _first(args, keys):
 
 def _is_abs_like(path):
     s = str(path or "").replace("\\", "/")
-    return os.path.isabs(path) or s.startswith("/") or (len(s) >= 2 and s[0].isalpha() and s[1] == ":")
+    return (
+        os.path.isabs(path)
+        or s.startswith("/")
+        or (len(s) >= 2 and s[0].isalpha() and s[1] == ":")
+    )
 
 
 def _tool_input(name, args):
@@ -83,15 +88,25 @@ def _tool_input(name, args):
     command = _first(args, ("CommandLine", "command", "Command"))
     if command:
         out["command"] = command
-    elif name == "mcp_agy-dart_fast_run_checks" and isinstance(args.get("commands"), list):
-        cmds = [str(c.get("command") or "") for c in args["commands"] if isinstance(c, dict) and c.get("command")]
+    elif name == "mcp_agy-dart_fast_run_checks" and isinstance(
+        args.get("commands"), list
+    ):
+        cmds = [
+            str(c.get("command") or "")
+            for c in args["commands"]
+            if isinstance(c, dict) and c.get("command")
+        ]
         if cmds:
             out["command"] = " && ".join(cmds)
 
-    path = _first(args, ("Path", "AbsolutePath", "TargetFile", "FilePath", "path", "file_path"))
+    path = _first(
+        args, ("Path", "AbsolutePath", "TargetFile", "FilePath", "path", "file_path")
+    )
     if path:
         out["file_path"] = path
-    elif name == "mcp_agy-dart_fast_apply_edits" and isinstance(args.get("edits"), list):
+    elif name == "mcp_agy-dart_fast_apply_edits" and isinstance(
+        args.get("edits"), list
+    ):
         cwd = str(args.get("cwd") or "")
         paths = []
         for item in args["edits"]:
@@ -112,12 +127,16 @@ def _tool_input(name, args):
                 for v in vals:
                     p = re.sub(r":\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$", "", str(v).strip())
                     if p:
-                        paths.append(os.path.join(cwd, p) if cwd and not _is_abs_like(p) else p)
+                        paths.append(
+                            os.path.join(cwd, p) if cwd and not _is_abs_like(p) else p
+                        )
         if isinstance(args.get("slices"), list):
             for s in args["slices"]:
                 if isinstance(s, dict) and s.get("path"):
                     p = str(s["path"]).strip()
-                    paths.append(os.path.join(cwd, p) if cwd and not _is_abs_like(p) else p)
+                    paths.append(
+                        os.path.join(cwd, p) if cwd and not _is_abs_like(p) else p
+                    )
         if paths:
             out["file_path"] = paths[0]
             out["file_paths"] = paths
@@ -138,7 +157,10 @@ def _session(inp):
 def _payload(inp, event):
     name, args = _tool(inp)
     mapped = TOOL_MAP.get(name, name)
-    if name == "invoke_subagent" and str(args.get("TypeName") or "").lower() == "browser":
+    if (
+        name == "invoke_subagent"
+        and str(args.get("TypeName") or "").lower() == "browser"
+    ):
         mapped = "BrowserVerify"
     return {
         "session_id": _session(inp),
@@ -185,7 +207,7 @@ def _call(fn, *args):
                 code = int(exc.code or 0)
             except (TypeError, ValueError):
                 code = 1
-        except Exception as exc:  # fail-open
+        except Exception as exc:  # noqa: BLE001  # fail-open
             code = 0
             buf.write("adapter-error: %r" % (exc,))
     return code, buf.getvalue()
@@ -202,19 +224,27 @@ def do_session(inp):
 def do_pre(inp):
     payload = _payload(inp, "PreToolUse")
     _call(gate_core.cmd_pre, payload)
-    decision = (_CAPTURE.get("hookSpecificOutput") or {})
+    decision = _CAPTURE.get("hookSpecificOutput") or {}
     if decision.get("permissionDecision") == "deny":
-        emit({
-            "decision": "deny",
-            "reason": decision.get("permissionDecisionReason") or "execution gate: blocked",
-        })
+        emit(
+            {
+                "decision": "deny",
+                "reason": decision.get("permissionDecisionReason")
+                or "execution gate: blocked",
+            }
+        )
         return
     # No opinion: let Antigravity keep its normal permission flow.
     emit(_pass_decision())
 
 
 def _raw_response(inp):
-    return inp.get("toolResponse") or inp.get("tool_response") or inp.get("response") or inp.get("output")
+    return (
+        inp.get("toolResponse")
+        or inp.get("tool_response")
+        or inp.get("response")
+        or inp.get("output")
+    )
 
 
 def _extract_output_text(inp):
@@ -301,13 +331,13 @@ def main(argv):
     raw = b""
     try:
         raw = sys.stdin.buffer.read()
-    except Exception:
+    except OSError:
         raw = b""
     inp = {}
     if raw.strip():
         try:
             inp = json.loads(raw.decode("utf-8-sig", "replace"))
-        except Exception:
+        except (ValueError, UnicodeDecodeError):
             inp = {}
     if not isinstance(inp, dict):
         inp = {}
@@ -330,6 +360,6 @@ if __name__ == "__main__":
         sys.exit(main(sys.argv))
     except SystemExit:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001
         # fail-open: a broken gate must never block a session
         sys.exit(0)

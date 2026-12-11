@@ -42,23 +42,58 @@ REDACT_PATTERNS = (
 )
 
 READONLY_TOKENS = {
-    "echo", "printf", "cat", "type", "more", "ls", "dir", "pwd", "head", "tail",
-    "wc", "which", "where", "findstr", "grep", "rg", "sort", "uniq",
-    "get-content", "gc", "get-childitem", "gci", "select-string", "sls",
-    "test-path", "write-host", "write-output", "resolve-path", "get-item",
-    "measure-object", "select-object", "format-table", "where-object",
+    "echo",
+    "printf",
+    "cat",
+    "type",
+    "more",
+    "ls",
+    "dir",
+    "pwd",
+    "head",
+    "tail",
+    "wc",
+    "which",
+    "where",
+    "findstr",
+    "grep",
+    "rg",
+    "sort",
+    "uniq",
+    "get-content",
+    "gc",
+    "get-childitem",
+    "gci",
+    "select-string",
+    "sls",
+    "test-path",
+    "write-host",
+    "write-output",
+    "resolve-path",
+    "get-item",
+    "measure-object",
+    "select-object",
+    "format-table",
+    "where-object",
 }
 INTERPRETERS = {"python", "python3", "pythonw", "py"}
 INSTALL_PY_RE = re.compile(r"(?<![\w.])install(?:-auto|-hud)?\.py(?![\w.])")
 INSTALL_CMD_RE = re.compile(r"^install[^\\/]*\.(?:cmd|bat)$")
-INSTALL_TREE_MARKERS = ("antigravity", ".gemini", "workbuddy", ".workbuddy", "program files")
+INSTALL_TREE_MARKERS = (
+    "antigravity",
+    ".gemini",
+    "workbuddy",
+    ".workbuddy",
+    "program files",
+)
 DEVTOOLS_PREFIXES = (
     "mcp__chrome-devtools__",
     "mcp__chrome_devtools__",
     "mcp__edge-devtools__",
 )
 DEVTOOLS_VERIFY_PREFIXES = tuple(
-    prefix + action for prefix in DEVTOOLS_PREFIXES
+    prefix + action
+    for prefix in DEVTOOLS_PREFIXES
     for action in ("evaluate_script", "take_screenshot")
 )
 
@@ -94,7 +129,11 @@ def _rotate(logfile):
             return
     except OSError:
         return
-    base = os.path.basename(logfile)[:-4] if logfile.endswith(".log") else os.path.basename(logfile)
+    base = (
+        os.path.basename(logfile)[:-4]
+        if logfile.endswith(".log")
+        else os.path.basename(logfile)
+    )
     stamp = time.strftime("%Y%m%d-%H%M%S")
     dest = os.path.join(os.path.dirname(logfile) or ".", "%s-%s.log" % (base, stamp))
     try:
@@ -106,12 +145,19 @@ def _rotate(logfile):
         return
     # prune: keep newest LOG_KEEP, drop anything older than LOG_KEEP_DAYS
     try:
-        copies = [f for f in os.listdir(os.path.dirname(logfile) or ".")
-                  if f.startswith(base + "-") and f.endswith(".log")]
+        copies = [
+            f
+            for f in os.listdir(os.path.dirname(logfile) or ".")
+            if f.startswith(base + "-") and f.endswith(".log")
+        ]
     except OSError:
         return
-    copies.sort(key=lambda f: os.path.getmtime(os.path.join(os.path.dirname(logfile) or ".", f)),
-                reverse=True)
+    copies.sort(
+        key=lambda f: os.path.getmtime(
+            os.path.join(os.path.dirname(logfile) or ".", f)
+        ),
+        reverse=True,
+    )
     now = time.time()
     for idx, name in enumerate(copies):
         full = os.path.join(os.path.dirname(logfile) or ".", name)
@@ -149,10 +195,10 @@ def write_json(obj, ascii_only=True):
     try:
         sys.stdout.buffer.write(data)
         sys.stdout.buffer.flush()
-    except Exception as exc:  # fail-open, but never silently lose the decision
+    except OSError as exc:  # fail-open, but never silently lose the decision
         try:
             log("emit-fail", error=repr(exc)[:200])
-        except Exception:
+        except OSError:
             pass
 
 
@@ -184,7 +230,7 @@ def load(sid, kind):
         return value
     except FileNotFoundError:
         return default_state(kind)
-    except Exception:
+    except (OSError, ValueError):
         log("state-corrupt", sid=sid, kind=kind)
         return default_state(kind)
 
@@ -278,7 +324,7 @@ def parse_input(raw):
     for enc in ENCODINGS:
         try:
             text = raw.decode(enc)
-        except Exception:
+        except (UnicodeDecodeError, LookupError):
             continue
         text = text.replace("\x00", "").strip().lstrip("\ufeff").strip()
         if not text:
@@ -288,7 +334,7 @@ def parse_input(raw):
                 value = json.loads(candidate)
                 if isinstance(value, dict):
                     return value
-            except Exception:
+            except ValueError:
                 pass
     return None
 
@@ -296,7 +342,7 @@ def parse_input(raw):
 def read_stdin():
     try:
         return sys.stdin.buffer.read()
-    except Exception:
+    except OSError:
         return b""
 
 
@@ -369,7 +415,7 @@ def _verifiable_segments(cmd):
     skip_next = False
     for seg, op in last_stmt:
         if skip_next:
-            skip_next = (op == "|")
+            skip_next = op == "|"
             continue
         if op == "|":
             skip_next = True
@@ -419,9 +465,23 @@ def pure_readonly(cmd):
 
 
 DESTRUCTIVE_TARGET = {"/", "~", "$home", "%userprofile%", "$env:userprofile"}
-HOME_ABS = os.path.abspath(os.path.expanduser("~")).replace("\\", "/").rstrip("/").lower()
-SYSTEM_DIRS = ("/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/system", "/library",
-               "/applications", "/windows", "c:/windows", "c:\\windows")
+HOME_ABS = (
+    os.path.abspath(os.path.expanduser("~")).replace("\\", "/").rstrip("/").lower()
+)
+SYSTEM_DIRS = (
+    "/etc",
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/var",
+    "/boot",
+    "/system",
+    "/library",
+    "/applications",
+    "/windows",
+    "c:/windows",
+    "c:\\windows",
+)
 NESTED_SHELLS = {"bash", "sh", "zsh", "dash", "pwsh", "powershell", "cmd", "wsl"}
 NESTED_FLAG_RE = re.compile(r"(?:^|\s)(?:/c|-c|-lc|-cl|-command)(?=\s)", re.IGNORECASE)
 NESTED_OPT_RE = re.compile(r"^-[A-Za-z][A-Za-z-]*$|^/[A-Za-z]+$")
@@ -456,7 +516,7 @@ def decode_encoded_payload(body):
         return None
     try:
         raw = base64.b64decode(token + "=" * ((-len(token)) % 4), validate=True)
-    except Exception:
+    except ValueError:
         return None
     for codec in ("utf-16-le", "utf-8", "latin-1"):
         try:
@@ -520,14 +580,16 @@ def nested_payload(segment, toks):
     seg = segment.strip()
     enc_flag = _encoded_flag(toks)
     if enc_flag:
-        flag_pos = re.search(r"(?:^|\s)" + re.escape(enc_flag) + r"(?=\s)", seg, re.IGNORECASE)
-        body = seg[flag_pos.end():] if flag_pos else seg.split(enc_flag, 1)[1]
+        flag_pos = re.search(
+            r"(?:^|\s)" + re.escape(enc_flag) + r"(?=\s)", seg, re.IGNORECASE
+        )
+        body = seg[flag_pos.end() :] if flag_pos else seg.split(enc_flag, 1)[1]
         body = _unwrap_outer_quote(body)
         decoded = decode_encoded_payload(body)
         return decoded or ENC_DECODE_FAIL
     match = NESTED_FLAG_RE.search(seg)
     if match:
-        body = seg[match.end():].strip()
+        body = seg[match.end() :].strip()
     else:
         head = seg.split(None, 1)
         body = head[1].strip() if len(head) > 1 else ""
@@ -545,9 +607,12 @@ def _segment_rule(stripped, toks, bases, lower):
     # R1: interpreter + install*.py (token path, then raw-text fallback)
     has_interp = any(is_interpreter(b) for b in bases)
     if not has_interp:
-        has_interp = bool(re.search(
-            r"(?:^|[\s\"'/(\\])(python|python3|pythonw|py|python[\d.]*\.exe)(?=[\s\"')\]]|$)",
-            lower))
+        has_interp = bool(
+            re.search(
+                r"(?:^|[\s\"'/(\\])(python|python3|pythonw|py|python[\d.]*\.exe)(?=[\s\"')\]]|$)",
+                lower,
+            )
+        )
     if has_interp and INSTALL_PY_RE.search(lower):
         if any(marker in lower for marker in INSTALL_TREE_MARKERS):
             return "R1"
@@ -559,7 +624,9 @@ def _segment_rule(stripped, toks, bases, lower):
                 return "R2"
 
     if ("taskkill" in bases or "stop-process" in bases) and (
-        "workbuddy" in lower or "antigravity" in lower or "agy.exe" in lower
+        "workbuddy" in lower
+        or "antigravity" in lower
+        or "agy.exe" in lower
         or re.search(r"(?:^|\s)agy(?:\s|$)", lower)
     ):
         return "R3"
@@ -592,8 +659,11 @@ def _segment_rule(stripped, toks, bases, lower):
             args = [t for t in toks[1:] if not t.startswith("-")]
             for arg in args:
                 norm = _norm_arg(arg)
-                if (_is_root_target(arg) or norm.startswith("$env:userprofile")
-                        or norm.startswith("%userprofile%")):
+                if (
+                    _is_root_target(arg)
+                    or norm.startswith("$env:userprofile")
+                    or norm.startswith("%userprofile%")
+                ):
                     return "R7"
     return ""
 
@@ -615,7 +685,9 @@ def danger(cmd, _depth=0):
             if not stripped:
                 continue
             toks = tokens(stripped)
-            rule = _segment_rule(stripped, toks, [basename(t) for t in toks], stripped.lower())
+            rule = _segment_rule(
+                stripped, toks, [basename(t) for t in toks], stripped.lower()
+            )
             if rule:
                 return rule
             inner = nested_payload(stripped, toks)
@@ -627,24 +699,56 @@ def danger(cmd, _depth=0):
 
 
 REAL_TEST_FIRST = {
-    "pytest", "py.test", "vitest", "jest", "playwright", "mocha", "ava",
-    "tap", "phpunit", "rspec", "ctest", "nosetests",
+    "pytest",
+    "py.test",
+    "vitest",
+    "jest",
+    "playwright",
+    "mocha",
+    "ava",
+    "tap",
+    "phpunit",
+    "rspec",
+    "ctest",
+    "nosetests",
 }
 STATIC_CHECK_FIRST = {
-    "py_compile", "tsc", "eslint", "ruff", "mypy", "flake8", "biome",
-    "pyright", "pylint", "bandit",
+    "py_compile",
+    "tsc",
+    "eslint",
+    "ruff",
+    "mypy",
+    "flake8",
+    "biome",
+    "pyright",
+    "pylint",
+    "bandit",
 }
 TEST_FIRST = REAL_TEST_FIRST | STATIC_CHECK_FIRST | {"mvn", "gradle"}
 REAL_TEST_SUB = {
-    ("yarn", "test"), ("pnpm", "test"), ("bun", "test"),
-    ("go", "test"), ("cargo", "test"), ("dotnet", "test"),
-    ("mvn", "test"), ("gradle", "test"),
-    ("npx", "vitest"), ("npx", "jest"), ("npx", "playwright"), ("npx", "mocha"),
+    ("yarn", "test"),
+    ("pnpm", "test"),
+    ("bun", "test"),
+    ("go", "test"),
+    ("cargo", "test"),
+    ("dotnet", "test"),
+    ("mvn", "test"),
+    ("gradle", "test"),
+    ("npx", "vitest"),
+    ("npx", "jest"),
+    ("npx", "playwright"),
+    ("npx", "mocha"),
 }
 STATIC_CHECK_SUB = {
-    ("go", "build"), ("go", "vet"), ("cargo", "check"), ("dotnet", "build"),
-    ("php", "-l"), ("ruby", "-c"),
-    ("npx", "tsc"), ("npx", "eslint"), ("npx", "biome"),
+    ("go", "build"),
+    ("go", "vet"),
+    ("cargo", "check"),
+    ("dotnet", "build"),
+    ("php", "-l"),
+    ("ruby", "-c"),
+    ("npx", "tsc"),
+    ("npx", "eslint"),
+    ("npx", "biome"),
 }
 TEST_SUB = REAL_TEST_SUB | STATIC_CHECK_SUB | {("uv", "run"), ("poetry", "run")}
 CDP_FIRST = {"curl", "curl.exe", "invoke-webrequest", "iwr", "invoke-restmethod", "irm"}
@@ -677,7 +781,11 @@ def _segment_verify_tier(segment):
             return "test"
         if bases[1] == "run" and len(bases) >= 3:
             script = bases[2]
-            if script == "test" or script.startswith("test:") or script.startswith("test-"):
+            if (
+                script == "test"
+                or script.startswith("test:")
+                or script.startswith("test-")
+            ):
                 return "test"
         return ""
     if first in ("uv", "poetry") and len(bases) >= 3 and bases[1] == "run":
@@ -690,17 +798,24 @@ def _segment_verify_tier(segment):
                 return "static_check"
         for tok in toks[1:]:
             low = tok.replace("\\", "/").lower()
-            if re.search(r"(?:^|/)test_[^/]*\.py$", low) or re.search(r"[^/]*_test\.py$", low):
+            if re.search(r"(?:^|/)test_[^/]*\.py$", low) or re.search(
+                r"[^/]*_test\.py$", low
+            ):
                 return "test"
         return ""
     if first in ("pwsh", "powershell"):
-        if any(re.search(r"test.*\.ps1$", t.replace("\\", "/").lower()) for t in toks[1:]):
+        if any(
+            re.search(r"test.*\.ps1$", t.replace("\\", "/").lower()) for t in toks[1:]
+        ):
             return "test"
         return ""
     if first == "node":
         if "--test" in toks[1:]:
             return "test"
-        if any(re.search(r"test.*\.(?:js|mjs|cjs|ts)$", t.replace("\\", "/").lower()) for t in toks[1:]):
+        if any(
+            re.search(r"test.*\.(?:js|mjs|cjs|ts)$", t.replace("\\", "/").lower())
+            for t in toks[1:]
+        ):
             return "test"
         return ""
     if len(bases) > 1:
@@ -737,7 +852,16 @@ _TEST_CONFIG_RE = re.compile(
     r"^(?:pytest\.ini|(?:vitest|jest|playwright)\.config\.[A-Za-z0-9]+)$",
     re.IGNORECASE,
 )
-_SKIP_SCAN_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".pytest_cache"}
+_SKIP_SCAN_DIRS = {
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    ".pytest_cache",
+}
 
 
 def _dir_has_tests(root):
@@ -769,7 +893,7 @@ def _dir_has_tests(root):
                 script = str((pkg.get("scripts") or {}).get("test") or "").strip()
                 if script and "no test specified" not in script.lower():
                     return True
-            except Exception:
+            except (OSError, ValueError, TypeError, AttributeError):
                 pass
         elif low == "pyproject.toml":
             try:
@@ -799,7 +923,9 @@ def workspace_has_tests(cwd, changed_files=None):
                 if entry.name.lower() in _SKIP_SCAN_DIRS:
                     continue
                 try:
-                    if entry.is_dir(follow_symlinks=False) and _dir_has_tests(entry.path):
+                    if entry.is_dir(follow_symlinks=False) and _dir_has_tests(
+                        entry.path
+                    ):
                         return True
                 except OSError:
                     continue
@@ -821,8 +947,25 @@ def cdp_request(cmd):
 
 FRONT_EXT = (".html", ".htm", ".css", ".scss", ".jsx", ".tsx", ".vue")
 FRONT_DIRS = ("/ui/", "/renderer/", "/frontend/", "/public/", "/components/", "/pages/")
-CODE_EXT = (".js", ".jsx", ".ts", ".tsx", ".vue", ".py", ".go", ".rs", ".java",
-            ".c", ".cpp", ".h", ".cs", ".rb", ".php", ".swift", ".kt")
+CODE_EXT = (
+    ".js",
+    ".jsx",
+    ".ts",
+    ".tsx",
+    ".vue",
+    ".py",
+    ".go",
+    ".rs",
+    ".java",
+    ".c",
+    ".cpp",
+    ".h",
+    ".cs",
+    ".rb",
+    ".php",
+    ".swift",
+    ".kt",
+)
 INV_EXEMPT_FILENAMES = {
     "package-lock.json",
     "npm-shrinkwrap.json",
@@ -891,7 +1034,12 @@ def normalize_guard_path(path, cwd=""):
             else:
                 drive = slash[:2].lower()
                 rest = slash[2:] or "/"
-                norm = drive + posixpath.normpath(rest if rest.startswith("/") else "/" + rest).lower()
+                norm = (
+                    drive
+                    + posixpath.normpath(
+                        rest if rest.startswith("/") else "/" + rest
+                    ).lower()
+                )
         else:
             try:
                 resolved = os.path.realpath(cleaned)
@@ -919,9 +1067,18 @@ def is_path_within(path_norm, prefix_norm):
 def protected_dirs():
     """返回归一化后的受保护目录列表（系统目录、客户端安装目录及可选环境变量扩展）。"""
     candidates = [
-        "/etc", "/usr", "/bin", "/sbin", "/var", "/boot",
-        "/system", "/library", "/applications",
-        "C:/Windows", "C:/Program Files", "C:/Program Files (x86)",
+        "/etc",
+        "/usr",
+        "/bin",
+        "/sbin",
+        "/var",
+        "/boot",
+        "/system",
+        "/library",
+        "/applications",
+        "C:/Windows",
+        "C:/Program Files",
+        "C:/Program Files (x86)",
     ]
     for env_key in ("SystemRoot", "WINDIR", "ProgramFiles", "ProgramFiles(x86)"):
         val = os.environ.get(env_key, "").strip()
@@ -936,8 +1093,12 @@ def protected_dirs():
     home = os.path.expanduser("~")
     if home and home != "~":
         candidates.append(os.path.join(home, ".workbuddy"))
-        candidates.append(os.path.join(home, "AppData", "Local", "Programs", "Antigravity"))
-        candidates.append(os.path.join(home, "AppData", "Local", "Programs", "WorkBuddy"))
+        candidates.append(
+            os.path.join(home, "AppData", "Local", "Programs", "Antigravity")
+        )
+        candidates.append(
+            os.path.join(home, "AppData", "Local", "Programs", "WorkBuddy")
+        )
 
     extra = os.environ.get("GATE_PROTECTED_DIRS", "").strip()
     if extra:
@@ -972,7 +1133,12 @@ def _resolve_fs_path(path, cwd=""):
     if not cleaned:
         return ""
     slash = cleaned.replace("\\", "/")
-    is_abs = bool(WIN_DRIVE_RE.match(slash)) or slash.startswith("//") or slash.startswith("/") or os.path.isabs(cleaned)
+    is_abs = (
+        bool(WIN_DRIVE_RE.match(slash))
+        or slash.startswith("//")
+        or slash.startswith("/")
+        or os.path.isabs(cleaned)
+    )
     if cwd and not is_abs:
         cleaned = os.path.join(_strip_win_extended_prefix(cwd), cleaned)
     return os.path.abspath(cleaned)
@@ -1013,7 +1179,7 @@ def exit_code(resp):
         if key in resp:
             try:
                 return int(resp[key])
-            except Exception:
+            except (TypeError, ValueError):
                 return None
     return None
 
@@ -1035,7 +1201,11 @@ ZERO_TESTS_RE = re.compile(
 
 def response_output_text(resp):
     if isinstance(resp, dict):
-        parts = [str(resp[k]) for k in ("output", "stdout", "stderr", "text", "content") if resp.get(k)]
+        parts = [
+            str(resp[k])
+            for k in ("output", "stdout", "stderr", "text", "content")
+            if resp.get(k)
+        ]
         return "\n".join(parts)
     return str(resp or "")
 
@@ -1061,11 +1231,13 @@ GREP_HEADING_RE = re.compile(
     r"^\s*(?:##\s+|File:\s+)?([A-Za-z]:[\\/][^\r\n:*?\"<>|]+|[^\s:*?\"<>|][^\r\n:*?\"<>|]*?\.[A-Za-z0-9_]+)(?:\s*\(\d+\s+match(?:es)?\))?\s*$",
     re.IGNORECASE,
 )
-NO_MATCH_RE = re.compile(r"\b(?:no matches(?:\s+found)?|0\s+match(?:es)?)\b", re.IGNORECASE)
+NO_MATCH_RE = re.compile(
+    r"\b(?:no matches(?:\s+found)?|0\s+match(?:es)?)\b", re.IGNORECASE
+)
 
 
 def _extract_paths_from_text(text, base_dirs):
-    out = []
+    out: list[str] = []
     if not text:
         return out
     for line in text.splitlines():
@@ -1110,7 +1282,11 @@ def _collect_search_candidates(obj, base_dirs, out):
 
     # Skip container objects that explicitly report zero matches
     for list_key in ("matches", "hits", "items"):
-        if list_key in obj and isinstance(obj[list_key], list) and len(obj[list_key]) == 0:
+        if (
+            list_key in obj
+            and isinstance(obj[list_key], list)
+            and len(obj[list_key]) == 0
+        ):
             return
     for count_key in ("count", "total", "matchCount", "match_count"):
         if count_key in obj and obj[count_key] == 0:
@@ -1127,7 +1303,17 @@ def _collect_search_candidates(obj, base_dirs, out):
             if isinstance(val, str) and val.strip():
                 out.append(val.strip())
 
-    for key in ("results", "matches", "hits", "items", "content", "data", "output", "stdout", "text"):
+    for key in (
+        "results",
+        "matches",
+        "hits",
+        "items",
+        "content",
+        "data",
+        "output",
+        "stdout",
+        "text",
+    ):
         if key in obj:
             _collect_search_candidates(obj[key], base_dirs, out)
 
@@ -1146,7 +1332,7 @@ def extract_search_matched_files(resp, search_root="", cwd=""):
     if not base_dirs:
         base_dirs.append("")
 
-    raw_candidates = []
+    raw_candidates: list[str] = []
     _collect_search_candidates(resp, base_dirs, raw_candidates)
 
     matched = []
@@ -1176,7 +1362,9 @@ def extract_search_matched_files(resp, search_root="", cwd=""):
         if root_fs and os.path.isfile(root_fs):
             text_blob = ""
             if isinstance(resp, dict):
-                text_blob = str(resp.get("output") or resp.get("stdout") or resp.get("text") or "")
+                text_blob = str(
+                    resp.get("output") or resp.get("stdout") or resp.get("text") or ""
+                )
                 empty_matches = any(
                     isinstance(resp.get(k), list) and len(resp[k]) == 0
                     for k in ("matches", "hits", "results")
@@ -1264,7 +1452,10 @@ def drop_pending(sid, tool, ti, cwd=""):
         return
     changed = False
     for path in raw_paths:
-        for key in (normalize_guard_path(path, cwd=cwd), _resolve_fs_path(path, cwd=cwd)):
+        for key in (
+            normalize_guard_path(path, cwd=cwd),
+            _resolve_fs_path(path, cwd=cwd),
+        ):
             if key in pending:
                 pending.pop(key, None)
                 changed = True
@@ -1282,7 +1473,10 @@ def failure_affects_verification(tool, ti, sid, cwd=""):
         raw_paths = _extract_tool_paths(ti)
         pending = load(sid, "pending_edits")
         for path in raw_paths:
-            if normalize_guard_path(path, cwd=cwd) in pending or _resolve_fs_path(path, cwd=cwd) in pending:
+            if (
+                normalize_guard_path(path, cwd=cwd) in pending
+                or _resolve_fs_path(path, cwd=cwd) in pending
+            ):
                 return True
     return False
 
@@ -1300,8 +1494,16 @@ def heartbeat(sid):
         path = os.path.join(STATE_DIR, "gate-alive")
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
-            json.dump({"ts": now_iso(), "sid": sid, "gate_sha256": sha,
-                       "version": GATE_VERSION}, handle, ensure_ascii=False)
+            json.dump(
+                {
+                    "ts": now_iso(),
+                    "sid": sid,
+                    "gate_sha256": sha,
+                    "version": GATE_VERSION,
+                },
+                handle,
+                ensure_ascii=False,
+            )
         os.replace(tmp, path)
     except OSError:
         log("heartbeat-fail", sid=sid)
@@ -1309,10 +1511,15 @@ def heartbeat(sid):
 
 def deny(reason, sid="", tool="", rule=""):
     log("pre", decision="deny", rule=rule, tool=tool, sid=sid, reason=reason[:200])
-    write_json({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "deny",
-        "permissionDecisionReason": reason}})
+    write_json(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason,
+            }
+        }
+    )
     sys.exit(0)
 
 
@@ -1327,8 +1534,12 @@ def cmd_pre(inp):
     if tool in ("Bash", "PowerShell") and cmd and not pure_readonly(cmd):
         rule = danger(cmd)
         if rule:
-            deny(DENY_REASON.get(rule, "rejected") + "（规则 %s）" % rule,
-                 sid=sid, tool=tool, rule=rule)
+            deny(
+                DENY_REASON.get(rule, "rejected") + "（规则 %s）" % rule,
+                sid=sid,
+                tool=tool,
+                rule=rule,
+            )
 
     if tool in ("Edit", "Write", "MultiEdit"):
         cwd = str(inp.get("cwd") or "")
@@ -1336,9 +1547,13 @@ def cmd_pre(inp):
         for target in raw_paths:
             norm_target, matched_dir = find_protected_dir(target, cwd=cwd)
             if matched_dir:
-                deny("禁止向受保护目录写入或修改文件：%s（受保护前缀：%s，规则 PROTECTED_PATH）"
-                     % (norm_target, matched_dir),
-                     sid=sid, tool=tool, rule="PROTECTED_PATH")
+                deny(
+                    "禁止向受保护目录写入或修改文件：%s（受保护前缀：%s，规则 PROTECTED_PATH）"
+                    % (norm_target, matched_dir),
+                    sid=sid,
+                    tool=tool,
+                    rule="PROTECTED_PATH",
+                )
         inv = load(sid, "investigated")
         pending = load(sid, "pending_edits")
         pending_changed = False
@@ -1346,11 +1561,18 @@ def cmd_pre(inp):
             fs_path = _resolve_fs_path(target, cwd=cwd)
             if is_code(fs_path) or is_front(fs_path):
                 norm_target = normalize_guard_path(target, cwd=cwd)
-                is_new_file = tool in ("Write", "MultiEdit") and not os.path.exists(fs_path)
+                is_new_file = tool in ("Write", "MultiEdit") and not os.path.exists(
+                    fs_path
+                )
                 is_exempt = is_new_file or is_inv_exempt_artifact(fs_path)
                 if not is_exempt and not target_investigated(target, inv, cwd=cwd):
-                    deny("改代码前必须先调查目标文件：%s。请先阅读目标文件或经搜索命中后再修改。（规则 INV）" % (norm_target or target),
-                         sid=sid, tool=tool, rule="INV")
+                    deny(
+                        "改代码前必须先调查目标文件：%s。请先阅读目标文件或经搜索命中后再修改。（规则 INV）"
+                        % (norm_target or target),
+                        sid=sid,
+                        tool=tool,
+                        rule="INV",
+                    )
                 pending[norm_target or fs_path] = time.time()
                 pending_changed = True
         if pending_changed:
@@ -1376,7 +1598,13 @@ def cmd_post(inp, ok):
         return
     cwd = str(inp.get("cwd") or "")
     if not ok or not tool_result_ok(tool, resp):
-        log("post-fail", decision="failure", tool=tool, sid=sid, exit_code=exit_code(resp))
+        log(
+            "post-fail",
+            decision="failure",
+            tool=tool,
+            sid=sid,
+            exit_code=exit_code(resp),
+        )
         affects = failure_affects_verification(tool, ti, sid, cwd=cwd)
         drop_pending(sid, tool, ti, cwd=cwd)
         if affects:
@@ -1388,22 +1616,41 @@ def cmd_post(inp, ok):
             add_investigated_file(sid, p, cwd=cwd)
     elif tool == "Grep":
         search_root = str(ti.get("path") or ti.get("root") or "")
-        for matched in extract_search_matched_files(resp, search_root=search_root, cwd=cwd):
+        for matched in extract_search_matched_files(
+            resp, search_root=search_root, cwd=cwd
+        ):
             add_investigated_file(sid, matched, cwd=cwd)
     elif tool in ("Edit", "Write", "MultiEdit"):
         for p in _extract_tool_paths(ti):
             finish_edit(sid, p, cwd=cwd)
     elif tool == "BrowserVerify" or tool.startswith(DEVTOOLS_VERIFY_PREFIXES):
         edit_seq = int(load(sid, "changed").get("edit_seq") or 0)
-        save(sid, "verified", {
-            "ok": True, "via": "browser" if tool == "BrowserVerify" else "mcp",
-            "tool": tool, "verify_seq": edit_seq + 1, "at": time.time(),
-        })
+        save(
+            sid,
+            "verified",
+            {
+                "ok": True,
+                "via": "browser" if tool == "BrowserVerify" else "mcp",
+                "tool": tool,
+                "verify_seq": edit_seq + 1,
+                "at": time.time(),
+            },
+        )
     elif tool in ("Bash", "PowerShell"):
         cmd = str(ti.get("command") or "")
         edit_seq = int(load(sid, "changed").get("edit_seq") or 0)
         if cdp_request(cmd):
-            save(sid, "verified", {"ok": True, "via": "cdp", "tool": tool, "verify_seq": edit_seq + 1, "at": time.time()})
+            save(
+                sid,
+                "verified",
+                {
+                    "ok": True,
+                    "via": "cdp",
+                    "tool": tool,
+                    "verify_seq": edit_seq + 1,
+                    "at": time.time(),
+                },
+            )
         tier = verify_tier(cmd)
         if tier and exit_code(resp) == 0:
             if tier == "test" and response_has_zero_tests(resp):
@@ -1411,11 +1658,24 @@ def cmd_post(inp, ok):
             else:
                 prev = load(sid, "ran-check")
                 prev_fresh = int(prev.get("verify_seq", edit_seq + 1)) > edit_seq
-                if not (prev.get("ok") and prev_fresh and prev.get("tier") == "test" and tier != "test"):
-                    save(sid, "ran-check", {
-                        "ok": True, "tier": tier, "cmd": cmd[:200],
-                        "exit_code": 0, "verify_seq": edit_seq + 1, "at": time.time(),
-                    })
+                if not (
+                    prev.get("ok")
+                    and prev_fresh
+                    and prev.get("tier") == "test"
+                    and tier != "test"
+                ):
+                    save(
+                        sid,
+                        "ran-check",
+                        {
+                            "ok": True,
+                            "tier": tier,
+                            "cmd": cmd[:200],
+                            "exit_code": 0,
+                            "verify_seq": edit_seq + 1,
+                            "at": time.time(),
+                        },
+                    )
         toks = first_segment_tokens(cmd)
         if toks:
             first = basename(toks[0])
@@ -1475,25 +1735,46 @@ def cmd_stop(inp):
 
     reasons = []
     front_files = need_verify.get("files", []) or []
-    front_verified = bool(verified.get("ok")) and int(verified.get("verify_seq", edit_seq + 1)) > edit_seq
+    front_verified = (
+        bool(verified.get("ok"))
+        and int(verified.get("verify_seq", edit_seq + 1)) > edit_seq
+    )
     if front_files and not front_verified:
         reasons.append(("frontend", len(front_files)))
     code_changes = changed.get("code", []) or []
     has_tests = workspace_has_tests(inp.get("cwd"), code_changes)
     ran_tier = ran_check.get("tier") or ("test" if ran_check.get("ok") else "")
     ran_fresh = int(ran_check.get("verify_seq", edit_seq + 1)) > edit_seq
-    code_verified = bool(ran_check.get("ok")) and ran_fresh and (ran_tier == "test" or not has_tests)
+    code_verified = (
+        bool(ran_check.get("ok"))
+        and ran_fresh
+        and (ran_tier == "test" or not has_tests)
+    )
     if code_changes and not code_verified:
         reasons.append(("code", len(code_changes)))
 
     details = []
     for reason, count in reasons:
         if reason == "frontend":
-            details.append("前端已改但未验证：%d 个文件。请用 Chrome DevTools MCP：list_pages → evaluate_script / take_screenshot。" % count)
-        elif has_tests and ran_check.get("ok") and ran_fresh and ran_tier == "static_check":
-            details.append("代码已改 %d 次：工作区存在测试套件，仅运行静态检查不足以通过，请运行真实测试（pytest / npm test / vitest 等）。" % count)
+            details.append(
+                "前端已改但未验证：%d 个文件。请用 Chrome DevTools MCP：list_pages → evaluate_script / take_screenshot。"
+                % count
+            )
+        elif (
+            has_tests
+            and ran_check.get("ok")
+            and ran_fresh
+            and ran_tier == "static_check"
+        ):
+            details.append(
+                "代码已改 %d 次：工作区存在测试套件，仅运行静态检查不足以通过，请运行真实测试（pytest / npm test / vitest 等）。"
+                % count
+            )
         else:
-            details.append("代码已改 %d 次但未跑验证命令。请运行 npm test / pytest / py_compile，或实际跑一次。" % count)
+            details.append(
+                "代码已改 %d 次但未跑验证命令。请运行 npm test / pytest / py_compile，或实际跑一次。"
+                % count
+            )
 
         done = isinstance(processed, dict) and processed.get(reason)
         if not done:
@@ -1504,13 +1785,22 @@ def cmd_stop(inp):
             blocked.append((reason, count))
         else:
             released.append((reason, count))
-            log("unverified_release", logname="stop-gate.log", decision="release",
-                unverified_release=True, reason=reason, sid=sid, note="release reason=gate-processed")
+            log(
+                "unverified_release",
+                logname="stop-gate.log",
+                decision="release",
+                unverified_release=True,
+                reason=reason,
+                sid=sid,
+                note="release reason=gate-processed",
+            )
 
     if details:
         try:
             os.makedirs(STATE_DIR, exist_ok=True)
-            with open(os.path.join(STATE_DIR, "last-block.txt"), "w", encoding="utf-8") as handle:
+            with open(
+                os.path.join(STATE_DIR, "last-block.txt"), "w", encoding="utf-8"
+            ) as handle:
                 handle.write(now_iso() + "\n" + "\n".join(details) + "\n")
         except OSError:
             pass
@@ -1519,47 +1809,78 @@ def cmd_stop(inp):
         lines = ["[STOP GATE] Cannot finish yet: verification is missing."]
         for reason, count in blocked:
             if reason == "frontend":
-                lines.append("  - FRONTEND EDITED BUT NOT VERIFIED: %d file(s). Use Chrome DevTools MCP: "
-                             "list_pages → evaluate_script / take_screenshot." % count)
-            elif has_tests and ran_check.get("ok") and ran_fresh and ran_tier == "static_check":
-                lines.append("  - CODE CHANGED %d time(s): STATIC CHECK ONLY IS INSUFFICIENT when a test suite exists. "
-                             "Run real tests (pytest / npm test / vitest)." % count)
+                lines.append(
+                    "  - FRONTEND EDITED BUT NOT VERIFIED: %d file(s). Use Chrome DevTools MCP: "
+                    "list_pages → evaluate_script / take_screenshot." % count
+                )
+            elif (
+                has_tests
+                and ran_check.get("ok")
+                and ran_fresh
+                and ran_tier == "static_check"
+            ):
+                lines.append(
+                    "  - CODE CHANGED %d time(s): STATIC CHECK ONLY IS INSUFFICIENT when a test suite exists. "
+                    "Run real tests (pytest / npm test / vitest)." % count
+                )
             else:
-                lines.append("  - CODE CHANGED %d time(s) BUT NO VERIFICATION COMMAND RAN. "
-                             "Run npm test / pytest / py_compile / actually run it." % count)
+                lines.append(
+                    "  - CODE CHANGED %d time(s) BUT NO VERIFICATION COMMAND RAN. "
+                    "Run npm test / pytest / py_compile / actually run it." % count
+                )
         lines.append("Chinese detail: %s" % os.path.join(STATE_DIR, "last-block.txt"))
         lines.append("(Stop gate blocks each reason only once.)")
         sys.stderr.write("\n".join(lines) + "\n")
         sys.stderr.flush()
-        log("stop", logname="stop-gate.log", decision="block", sid=sid,
-            reasons=",".join(r for r, _ in blocked))
+        log(
+            "stop",
+            logname="stop-gate.log",
+            decision="block",
+            sid=sid,
+            reasons=",".join(r for r, _ in blocked),
+        )
         sys.exit(2)
 
     if released:
         rel_reasons = [r for r, _count in released]
-        save(sid, "unverified_release", {
-            "unverified_release": True,
-            "sid": sid,
-            "reasons": rel_reasons,
-            "ts": now_iso(),
-            "at": time.time(),
-        })
+        save(
+            sid,
+            "unverified_release",
+            {
+                "unverified_release": True,
+                "sid": sid,
+                "reasons": rel_reasons,
+                "ts": now_iso(),
+                "at": time.time(),
+            },
+        )
         for reason, _count in released:
-            sys.stderr.write("[STOP GATE][UNVERIFIED_RELEASE] RELEASED WITHOUT VERIFICATION: %s (second Stop). "
-                             "Audit recorded in stop-gate.log.\n" % reason)
+            sys.stderr.write(
+                "[STOP GATE][UNVERIFIED_RELEASE] RELEASED WITHOUT VERIFICATION: %s (second Stop). "
+                "Audit recorded in stop-gate.log.\n" % reason
+            )
         sys.stderr.flush()
         sys.exit(0)
 
     try:
         import json as _json
         import subprocess as _sp
-        _runner = os.environ.get("GATE_CHECKS_RUNNER") or os.path.join(GATE_HOME, "checks", "run.py")
-        _signed_path = os.environ.get("GATE_ADOPTED_FILE") or os.path.join(GATE_HOME, "adopted.json")
+
+        _runner = os.environ.get("GATE_CHECKS_RUNNER") or os.path.join(
+            GATE_HOME, "checks", "run.py"
+        )
+        _signed_path = os.environ.get("GATE_ADOPTED_FILE") or os.path.join(
+            GATE_HOME, "adopted.json"
+        )
         _raw_cwd = str(inp.get("cwd") or "").strip() or os.getcwd()
         _git_root = _find_git_root(_raw_cwd)
         if os.path.isfile(_runner) and _git_root:
-            _r = _sp.run([sys.executable, _runner, "--status", "--target", _git_root],
-                         capture_output=True, text=True, timeout=5)
+            _r = _sp.run(
+                [sys.executable, _runner, "--status", "--target", _git_root],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
             _signed = {}
             try:
                 with open(_signed_path, encoding="utf-8") as _fh:
@@ -1572,13 +1893,16 @@ def cmd_stop(inp):
             if _r.returncode == 1 and _is_signed:
                 try:
                     os.makedirs(STATE_DIR, exist_ok=True)
-                    with open(os.path.join(STATE_DIR, "last-block.txt"), "w",
-                              encoding="utf-8") as _h:
+                    with open(
+                        os.path.join(STATE_DIR, "last-block.txt"), "w", encoding="utf-8"
+                    ) as _h:
                         _h.write(now_iso() + "\n" + (_r.stdout or "") + "\n")
                 except OSError:
                     pass
-                sys.stderr.write("[STOP GATE] rules incomplete in this repo "
-                                 "(run.py --install). Detail in last-block.txt\n")
+                sys.stderr.write(
+                    "[STOP GATE] rules incomplete in this repo "
+                    "(run.py --install). Detail in last-block.txt\n"
+                )
                 sys.stderr.flush()
                 sys.exit(2)
             _hint_key = "_hinted_" + _git_root
@@ -1589,10 +1913,12 @@ def cmd_stop(inp):
                         _json.dump(_signed, _fh, ensure_ascii=False)
                 except OSError:
                     pass
-                sys.stderr.write("[STOP GATE] rules not installed here (one-time hint): "
-                                 "python \"%s\" --install\n" % _runner)
+                sys.stderr.write(
+                    "[STOP GATE] rules not installed here (one-time hint): "
+                    'python "%s" --install\n' % _runner
+                )
                 sys.stderr.flush()
-    except Exception:
+    except Exception:  # noqa: BLE001  # fail-open hint
         pass
 
     log("stop", logname="stop-gate.log", decision="pass", sid=sid)
@@ -1614,8 +1940,13 @@ def main(argv):
             else:
                 log("bad-json", raw_len=len(raw), head=head)
         elif sub == "stop":
-            log("bad-json-stop", logname="stop-gate.log", decision="pass",
-                raw_len=len(raw), head=head)
+            log(
+                "bad-json-stop",
+                logname="stop-gate.log",
+                decision="pass",
+                raw_len=len(raw),
+                head=head,
+            )
         return 0
     if sub == "pre":
         cmd_pre(inp)
@@ -1626,7 +1957,7 @@ def main(argv):
             cmd_stop(inp)
         except SystemExit:
             raise
-        except Exception:
+        except Exception:  # noqa: BLE001  # fail-open stop gate
             log("stop-error", logname="stop-gate.log", decision="pass")
     else:
         return 0
@@ -1638,6 +1969,6 @@ if __name__ == "__main__":
         sys.exit(main(sys.argv))
     except SystemExit:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001
         # fail-open: a broken gate must never block the session
         sys.exit(0)

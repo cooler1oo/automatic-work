@@ -8,6 +8,7 @@
 
 为什么要有 --status：装了没装靠人记，跟没装一样。查得出来才算数。
 """
+
 from __future__ import annotations
 
 import argparse
@@ -22,7 +23,13 @@ TEMPLATE = HERE / "template"
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
 PROFILE_SKIP_DIRS = SKIP_DIRS | {"dist", "build", "tools"}
 WORKSPACE_CONTAINERS = ("apps", "packages", "services", "libs")
-PYTHON_MARKERS = ("pyproject.toml", "requirements.txt", "setup.py", "setup.cfg", "Pipfile")
+PYTHON_MARKERS = (
+    "pyproject.toml",
+    "requirements.txt",
+    "setup.py",
+    "setup.cfg",
+    "Pipfile",
+)
 TS_JS_MARKERS = (
     "package.json",
     "tsconfig.json",
@@ -157,7 +164,13 @@ def detect_language_profile(root: Path) -> dict[str, object]:
     candidates: list[tuple[str, Path]] = [(".", root)]
     try:
         first_level = sorted(
-            (p for p in root.iterdir() if p.is_dir() and not p.name.startswith(".") and p.name not in PROFILE_SKIP_DIRS),
+            (
+                p
+                for p in root.iterdir()
+                if p.is_dir()
+                and not p.name.startswith(".")
+                and p.name not in PROFILE_SKIP_DIRS
+            ),
             key=lambda p: p.name,
         )
     except OSError:
@@ -171,7 +184,9 @@ def detect_language_profile(root: Path) -> dict[str, object]:
                     (
                         sub
                         for sub in child.iterdir()
-                        if sub.is_dir() and not sub.name.startswith(".") and sub.name not in PROFILE_SKIP_DIRS
+                        if sub.is_dir()
+                        and not sub.name.startswith(".")
+                        and sub.name not in PROFILE_SKIP_DIRS
                     ),
                     key=lambda p: p.name,
                 )
@@ -215,7 +230,9 @@ def format_language_profile(profile: dict[str, object]) -> str:
     return "generic"
 
 
-def _find_local_or_path_bin(tool_name: str, proj_dir: Path, repo_root: Path) -> str | None:
+def _find_local_or_path_bin(
+    tool_name: str, proj_dir: Path, repo_root: Path
+) -> str | None:
     """按 项目本地 node_modules/.bin -> 仓库根 node_modules/.bin -> PATH 顺序查找工具。"""
     suffixes = (".cmd", ".exe", ".bat", "") if os.name == "nt" else ("",)
     search_roots = [proj_dir]
@@ -351,7 +368,9 @@ def install(target: Path) -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         if dest.exists():
             shutil.rmtree(dest)
-        shutil.copytree(TEMPLATE / pkg, dest, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(
+            TEMPLATE / pkg, dest, ignore=shutil.ignore_patterns("__pycache__")
+        )
         print(f"  写入 tools/{pkg}/")
     cmd = [sys.executable, "-m", "pre_commit", "install"]
     for hook in HOOKS:
@@ -360,8 +379,11 @@ def install(target: Path) -> int:
     # pre-commit shells out to `git`; prepend common Windows install dirs.
     env = os.environ.copy()
     if not shutil.which("git"):
-        for git_dir in (r"C:\Program Files\Git\cmd", r"C:\Program Files\Git\bin",
-                        os.path.expanduser(r"~\AppData\Local\Programs\Git\cmd")):
+        for git_dir in (
+            r"C:\Program Files\Git\cmd",
+            r"C:\Program Files\Git\bin",
+            os.path.expanduser(r"~\AppData\Local\Programs\Git\cmd"),
+        ):
             if os.path.isfile(os.path.join(git_dir, "git.exe")):
                 env["PATH"] = git_dir + os.pathsep + env.get("PATH", "")
                 break
@@ -380,7 +402,7 @@ def install(target: Path) -> int:
         if "[tool.mypy]" not in text:
             block = (
                 "\n[tool.mypy]\n"
-                "python_version = \"3.10\"\n"
+                'python_version = "3.10"\n'
                 "ignore_missing_imports = true\n"
                 "disallow_untyped_defs = true\n"
                 "disallow_incomplete_defs = true\n"
@@ -395,6 +417,7 @@ def install(target: Path) -> int:
 def _sign(path: str) -> None:
     """在仓库外记一笔「该项目已声明接入」。没这笔记录就只能提示、不能拦。"""
     import json
+
     signed_file = _signed_file()
     data: dict[str, object] = {}
     try:
@@ -409,7 +432,19 @@ def _sign(path: str) -> None:
     signed_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
+def _configure_stdio() -> None:
+    """在 Windows GBK 等窄编码终端下避免输出 ✓/✗ 触发 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main() -> int:
+    _configure_stdio()
     ap = argparse.ArgumentParser()
     ap.add_argument("--target", default=".")
     ap.add_argument("--mode", choices=["arch", "guard", "all"], default="arch")
@@ -461,6 +496,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except SystemExit:
         raise
-    except Exception as exc:  # 内部错误与「缺项」分开：退出码 3
+    except Exception as exc:  # noqa: BLE001  # 内部错误与「缺项」分开：退出码 3
         sys.stderr.write("checks internal error: %s\n" % type(exc).__name__)
         sys.exit(3)

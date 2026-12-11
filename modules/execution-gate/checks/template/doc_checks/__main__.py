@@ -18,7 +18,18 @@ def _report(violations: list[Violation], scope: str) -> int:
     return 1
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     ap = argparse.ArgumentParser(prog="python -m tools.doc_checks")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--all", action="store_true", help="检查全部文档（③ 用）")
