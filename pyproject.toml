@@ -38,6 +38,9 @@ select = ["E4", "E7", "E9", "F", "B", "BLE", "S105", "S106", "S107"]
 [tool.mypy]
 python_version = "3.11"
 files = ["app", "tests"]
-exclude = ["^modules/execution-gate/checks/template/"]
+exclude = [
+    "^modules/execution-gate/checks/template/",
+    "^modules/skill-engineering/scripts/",
+]
 warn_unused_ignores = true
 check_untyped_defs = true

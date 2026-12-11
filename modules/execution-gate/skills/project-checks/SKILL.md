@@ -1,7 +1,6 @@
 ---
 name: project-checks
 description: "项目级质量闸。仅当用户明确要求“给这个项目装 checks / 跑架构边界 / 跑文档复用调研”时使用。不要因为项目里有 git、文档或 Python 就自动调用。"
-disable-model-invocation: true
 ---
 
 # Project Checks
