@@ -9,11 +9,21 @@ dirs = ["."]
 # 示例：write_sql_allowed_prefixes = ["backend/store/", "frontend/src/data/"]
 write_sql_allowed_prefixes = []
 
-# 分层依赖禁止规则示例（Python 点分模块与 TS/JS 相对/路径导入共用，按需取消注释）：
-# [[import_deny]]
-# path_prefix = "src/domain/"
-# layer = "领域层"
-# modules = ["src.store", "src/infra", "@app/store"]
+# 分层依赖禁止规则（单向契约边界：scripts -> workflows -> modules -> contracts）
+[[import_deny]]
+path_prefix = "contracts/"
+layer = "共享契约层"
+modules = ["modules", "workflows", "scripts"]
+
+[[import_deny]]
+path_prefix = "modules/"
+layer = "业务模块层"
+modules = ["workflows", "scripts"]
+
+[[import_deny]]
+path_prefix = "workflows/"
+layer = "原生编排层"
+modules = ["modules", "scripts"]
 
 # 数据库驱动直连禁止规则示例（跨语言共用，按需取消注释）：
 # [[driver_deny]]
