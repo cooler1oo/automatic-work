@@ -12,8 +12,10 @@ Covers:
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -606,3 +608,385 @@ def test_comparator_tampering_forgery_and_mapping_swap_rejected(
     assert ver4 is None and any("SHA-256" in e for e in verrs4)
     b4 = generate_benchmark(d4, skill_name="swapped")
     assert b4["status"] == "INCONCLUSIVE"
+
+
+# =====================================================================
+# C. Quality Gates Fail-Closed Adversarial Suite
+# =====================================================================
+
+
+def _make_valid_benchmark(
+    tmp_path: Path, skill_name: str = "demo-skill", **grading_kwargs: Any
+) -> dict[str, Any]:
+    evals_p = _write_json(tmp_path / "evals.json", _evals_fixture(skill_name))
+    for r in (1, 2, 3):
+        _write_json(
+            tmp_path / f"eval-1/with_skill/run-{r}/grading.json",
+            _grading_fixture("PASS", "PASS", **grading_kwargs),
+        )
+        _write_json(
+            tmp_path / f"eval-1/without_skill/run-{r}/grading.json",
+            _grading_fixture("FAIL", "FAIL", **grading_kwargs),
+        )
+    return generate_benchmark(tmp_path, skill_name=skill_name, evals_file=evals_p)
+
+
+def test_quality_gates_fail_closed_bucket_d_and_resource_overhead(
+    tmp_path: Path,
+) -> None:
+    good_bench = _make_valid_benchmark(tmp_path / "good")
+    ok = evaluate_gates(_good_review(), good_bench, _good_trigger())
+    assert ok["status"] == "PASS" and ok["can_persist"] is True
+    assert ok["resource_overhead"]["recorded"] is True
+    assert ok["resource_overhead"]["tokens_unmeasured"] is True
+    assert ok["gates"]["resource_overhead"]["status"] == "PASS"
+
+    # 1. Missing bucket_summary -> BLOCKED
+    b_no_bs = copy.deepcopy(good_bench)
+    del b_no_bs["bucket_summary"]
+    g1 = evaluate_gates(_good_review(), b_no_bs, _good_trigger())
+    assert g1["status"] == "BLOCKED" and g1["can_persist"] is False
+    assert g1["gates"]["bucket_d"]["status"] == "BLOCKED"
+
+    # 2. Missing counts.D key -> BLOCKED
+    b_no_d = copy.deepcopy(good_bench)
+    del b_no_d["bucket_summary"]["counts"]["D"]
+    g2 = evaluate_gates(_good_review(), b_no_d, _good_trigger())
+    assert g2["status"] == "BLOCKED" and g2["can_persist"] is False
+    assert g2["gates"]["bucket_d"]["status"] == "BLOCKED"
+
+    # 3. Contradictory bucket_summary -> BLOCKED
+    b_contra_d = copy.deepcopy(good_bench)
+    b_contra_d["bucket_summary"]["items"][0]["bucket"] = "D"
+    g3 = evaluate_gates(_good_review(), b_contra_d, _good_trigger())
+    assert g3["status"] == "BLOCKED" and g3["can_persist"] is False
+    assert g3["gates"]["bucket_d"]["status"] == "BLOCKED"
+
+    # 4. All-null resource overhead metrics -> BLOCKED
+    b_null_res = _make_valid_benchmark(
+        tmp_path / "null_res", duration=None, tool_calls=None, output_chars=None
+    )
+    g4 = evaluate_gates(_good_review(), b_null_res, _good_trigger())
+    assert g4["status"] == "BLOCKED" and g4["can_persist"] is False
+    assert g4["resource_overhead"]["recorded"] is False
+    assert g4["gates"]["resource_overhead"]["status"] == "BLOCKED"
+    assert set(g4["resource_overhead"]["missing_required_metrics"]) == {
+        "time_seconds",
+        "tool_calls",
+        "output_chars",
+    }
+
+    # 5. Missing just one required resource metric -> BLOCKED
+    b_part_res = _make_valid_benchmark(tmp_path / "part_res", output_chars=None)
+    g5 = evaluate_gates(_good_review(), b_part_res, _good_trigger())
+    assert g5["status"] == "BLOCKED" and g5["can_persist"] is False
+    assert g5["resource_overhead"]["missing_required_metrics"] == ["output_chars"]
+
+
+def test_quality_gates_fail_closed_contradictions_types_and_cli(
+    tmp_path: Path,
+) -> None:
+    good_bench = _make_valid_benchmark(tmp_path / "base")
+
+    # 1. Cross-artifact skill_name mismatch -> BLOCKED
+    g_name = evaluate_gates(_good_review("skill-alpha"), good_bench, _good_trigger())
+    assert g_name["status"] == "BLOCKED" and g_name["can_persist"] is False
+
+    # 2. Out-of-range Review score or negative critical_errors -> BLOCKED
+    assert (
+        evaluate_gates(
+            {"skill_name": "demo-skill", "overall_score": 150, "critical_errors": 0},
+            good_bench,
+            _good_trigger(),
+        )["status"]
+        == "BLOCKED"
+    )
+    assert (
+        evaluate_gates(
+            {"skill_name": "demo-skill", "overall_score": 90, "critical_errors": -1},
+            good_bench,
+            _good_trigger(),
+        )["status"]
+        == "BLOCKED"
+    )
+
+    # 3. Benchmark status=COMPARABLE but notes non-empty -> BLOCKED
+    b_notes = copy.deepcopy(good_bench)
+    b_notes["notes"] = ["Upstream warning: corrupted file"]
+    assert (
+        evaluate_gates(_good_review(), b_notes, _good_trigger())["status"] == "BLOCKED"
+    )
+
+    # 4. Benchmark paired_runs tampered -> BLOCKED
+    b_fake_runs = copy.deepcopy(good_bench)
+    b_fake_runs["comparison"]["paired_runs"] = 5
+    assert (
+        evaluate_gates(_good_review(), b_fake_runs, _good_trigger())["status"]
+        == "BLOCKED"
+    )
+
+    # 5. Core acceptance claims PASS but passed_checks < total_checks -> BLOCKED
+    b_fake_core = copy.deepcopy(good_bench)
+    b_fake_core["criteria_analysis"]["core_acceptance"]["passed_checks"] = 2
+    assert (
+        evaluate_gates(_good_review(), b_fake_core, _good_trigger())["status"]
+        == "BLOCKED"
+    )
+
+    # 6. Critical regression claims NO_REGRESSION but regressed_criteria non-empty -> BLOCKED
+    b_fake_crit = copy.deepcopy(good_bench)
+    b_fake_crit["criteria_analysis"]["critical_regression"]["regressed_criteria"] = [
+        "1:crit-core"
+    ]
+    assert (
+        evaluate_gates(_good_review(), b_fake_crit, _good_trigger())["status"]
+        == "BLOCKED"
+    )
+
+    # 7. Malformed nested types -> BLOCKED without crashing
+    b_bad_types: dict[str, Any] = {
+        "status": "COMPARABLE",
+        "comparison": [],
+        "criteria_analysis": "bad",
+        "bucket_summary": 123,
+        "run_summary": None,
+    }
+    g_types = evaluate_gates(_good_review(), b_bad_types, _good_trigger())
+    assert g_types["status"] == "BLOCKED" and g_types["can_persist"] is False
+
+    # 8. String "false" for high_impact_unresolved -> FAIL (fail-closed)
+    g_str_exc = evaluate_gates(
+        _good_review(),
+        good_bench,
+        {
+            "tp": 8,
+            "fn": 2,
+            "tn": 10,
+            "fp": 0,
+            "exception": {
+                "user_approved": True,
+                "high_impact_unresolved": "false",
+                "impact_assessment": "trying bypass",
+            },
+        },
+    )
+    assert g_str_exc["status"] == "FAIL" and g_str_exc["can_persist"] is False
+
+    # 9. CLI invocation with corrupt file exits 3 (BLOCKED) and sets can_persist=false
+    bad_json = tmp_path / "corrupt.json"
+    bad_json.write_text("{not valid json", encoding="utf-8")
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(SKILL_ENG_SCRIPTS / "evaluate_quality_gates.py"),
+            "--review",
+            str(bad_json),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 3
+    report = json.loads(proc.stdout)
+    assert report["status"] == "BLOCKED" and report["can_persist"] is False
+
+
+# =====================================================================
+# D. Manifest & Reproducible Test Dependency Consistency
+# =====================================================================
+
+
+def test_plugin_manifest_hooks_and_pyproject_consistency() -> None:
+    pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    for dep in ("pytest", "jsonschema", "referencing"):
+        assert dep in pyproject
+
+    plugin_raw = (REPO_ROOT / "plugin.json").read_text(encoding="utf-8")
+    hooks_raw = (REPO_ROOT / "hooks.json").read_text(encoding="utf-8")
+    plugin = json.loads(plugin_raw)
+    hooks = json.loads(hooks_raw)
+
+    assert plugin["name"] == "eng-flow"
+    assert plugin["hooks"] == "./hooks.json"
+    assert "execution-gate" in hooks and "ponytail-mode" in hooks
+    for text in (plugin_raw, hooks_raw):
+        assert "C:\\Users\\" not in text and "/Users/" not in text
+
+
+# =====================================================================
+# E. Red-Team Self-Review Regression Tests
+# =====================================================================
+
+
+def test_redteam_summary_vs_runs_weighted_delta_contradiction_blocked(
+    tmp_path: Path,
+) -> None:
+    bench = _make_valid_benchmark(tmp_path / "rt_delta")
+    tampered = copy.deepcopy(bench)
+    for r in tampered["runs"]:
+        r["result"]["weighted_score"] = (
+            0.0 if r["configuration"] == "with_skill" else 1.0
+        )
+    gate = evaluate_gates(_good_review(), tampered, _good_trigger())
+    assert gate["status"] == "BLOCKED" and gate["can_persist"] is False
+    assert any("paired_delta" in r for r in gate["blocked_reasons"])
+
+
+def test_redteam_trigger_rounding_bypass_rejected(tmp_path: Path) -> None:
+    bench = _make_valid_benchmark(tmp_path / "rt_round")
+    gate = evaluate_gates(
+        _good_review(), bench, {"tp": 89999, "fn": 10001, "tn": 10, "fp": 0}
+    )
+    assert gate["status"] == "FAIL" and gate["can_persist"] is False
+    assert "natural_trigger" in gate["failed_gates"]
+
+
+def test_redteam_cross_mismatched_comparison_file_rejected(tmp_path: Path) -> None:
+    d = tmp_path / "rt_mismatch"
+    cp1, mp1 = _make_clean_comp_pair(
+        d, eval_id=1, run_num=1, map_a="with_skill", map_b="without_skill"
+    )
+    cp2 = _write_json(
+        d / "eval-1/comparisons/comparison-run-2.json",
+        {
+            "winner": "B",
+            "reasoning": "Output B is stronger.",
+            "rubric": {"A": {"overall_score": 3.0}, "B": {"overall_score": 9.0}},
+        },
+    )
+    assert cp1.exists() and cp2.exists()
+    rec, errs = adapt_comparator_pair(cp2, mp1)
+    assert rec is None and any("MAPPING_FILE_MISMATCH" in e for e in errs)
+
+
+# =====================================================================
+# F. Critical Regression & Weighted Uplift Consistency Tests
+# =====================================================================
+
+
+def test_followup_critical_regression_consistency_and_legitimate_not_applicable(
+    tmp_path: Path,
+) -> None:
+    good = _make_valid_benchmark(tmp_path / "crit_base")
+
+    # 1. per_criterion has REGRESSION while top-level claims NO_REGRESSION -> BLOCKED
+    b1 = copy.deepcopy(good)
+    b1["criteria_analysis"]["critical_regression"]["per_criterion"][0]["status"] = (
+        "REGRESSION"
+    )
+    b1["criteria_analysis"]["critical_regression"]["per_criterion"][0][
+        "candidate_pass_rate"
+    ] = 0.0
+    b1["criteria_analysis"]["critical_regression"]["per_criterion"][0][
+        "baseline_pass_rate"
+    ] = 1.0
+    g1 = evaluate_gates(_good_review(), b1, _good_trigger())
+    assert g1["status"] == "BLOCKED" and g1["can_persist"] is False
+    assert g1["gates"]["critical_regression"]["status"] == "BLOCKED"
+
+    # 2. NO_REGRESSION with critical_criteria_count == 0 -> BLOCKED
+    b2 = copy.deepcopy(good)
+    b2["criteria_analysis"]["critical_regression"]["critical_criteria_count"] = 0
+    b2["criteria_analysis"]["critical_regression"]["per_criterion"] = []
+    g2 = evaluate_gates(_good_review(), b2, _good_trigger())
+    assert g2["status"] == "BLOCKED" and g2["can_persist"] is False
+    assert g2["gates"]["critical_regression"]["status"] == "BLOCKED"
+
+    # 3. Malformed non-list regressed_criteria -> BLOCKED
+    b3 = copy.deepcopy(good)
+    b3["criteria_analysis"]["critical_regression"]["regressed_criteria"] = "1:crit-core"
+    g3 = evaluate_gates(_good_review(), b3, _good_trigger())
+    assert g3["status"] == "BLOCKED" and g3["can_persist"] is False
+    assert g3["gates"]["critical_regression"]["status"] == "BLOCKED"
+
+    # 4. NOT_APPLICABLE contradicting bucket_summary.items -> BLOCKED
+    b4 = copy.deepcopy(good)
+    b4["criteria_analysis"]["critical_regression"] = {
+        "status": "NOT_APPLICABLE",
+        "critical_criteria_count": 0,
+        "regressed_criteria": [],
+        "incomplete_criteria": [],
+        "per_criterion": [],
+    }
+    g4 = evaluate_gates(_good_review(), b4, _good_trigger())
+    assert g4["status"] == "BLOCKED" and g4["can_persist"] is False
+    assert g4["gates"]["critical_regression"]["status"] == "BLOCKED"
+
+    # 5. NO_REGRESSION with empty per_criterion despite count=1 -> BLOCKED
+    b5 = copy.deepcopy(good)
+    b5["criteria_analysis"]["critical_regression"]["per_criterion"] = []
+    g5 = evaluate_gates(_good_review(), b5, _good_trigger())
+    assert g5["status"] == "BLOCKED" and g5["can_persist"] is False
+    assert g5["gates"]["critical_regression"]["status"] == "BLOCKED"
+
+    # 6. Legitimate NOT_APPLICABLE -> PASS
+    na_dir = tmp_path / "legit_na"
+    evals_na = _evals_fixture("demo-skill")
+    for c in evals_na["evals"][0]["criteria"]:
+        c["critical"] = False
+    ep_na = _write_json(na_dir / "evals.json", evals_na)
+    for r in (1, 2, 3):
+        _write_json(
+            na_dir / f"eval-1/with_skill/run-{r}/grading.json",
+            _grading_fixture("PASS", "PASS"),
+        )
+        _write_json(
+            na_dir / f"eval-1/without_skill/run-{r}/grading.json",
+            _grading_fixture("FAIL", "FAIL"),
+        )
+    b_na = generate_benchmark(na_dir, skill_name="demo-skill", evals_file=ep_na)
+    assert (
+        b_na["criteria_analysis"]["critical_regression"]["status"] == "NOT_APPLICABLE"
+    )
+    g_na = evaluate_gates(_good_review(), b_na, _good_trigger())
+    assert g_na["status"] == "PASS" and g_na["can_persist"] is True
+    assert g_na["gates"]["critical_regression"]["status"] == "PASS"
+    assert g_na["gates"]["critical_regression"]["critical_status"] == "NOT_APPLICABLE"
+
+
+def test_followup_weighted_uplift_run_level_consistency_no_silent_skip(
+    tmp_path: Path,
+) -> None:
+    good = _make_valid_benchmark(tmp_path / "ws_base")
+
+    # 1. Missing/null run-level weighted_score MUST NOT silently skip paired_delta verification
+    b1 = copy.deepcopy(good)
+    b1["runs"][0]["result"]["weighted_score"] = None
+    b1["criteria_analysis"]["weighted_score"]["paired_delta"] = 0.99
+    g1 = evaluate_gates(_good_review(), b1, _good_trigger())
+    assert g1["status"] == "BLOCKED" and g1["can_persist"] is False
+    assert g1["gates"]["weighted_uplift"]["status"] == "BLOCKED"
+
+    # 2. weighted_score.paired_runs disagrees with comparison.paired_runs -> BLOCKED
+    b2 = copy.deepcopy(good)
+    b2["criteria_analysis"]["weighted_score"]["paired_runs"] = 1
+    g2 = evaluate_gates(_good_review(), b2, _good_trigger())
+    assert g2["status"] == "BLOCKED" and g2["can_persist"] is False
+    assert g2["gates"]["weighted_uplift"]["status"] == "BLOCKED"
+
+    # 3. Out-of-range run weighted_score (2.5) with matching forged delta -> BLOCKED
+    b3 = copy.deepcopy(good)
+    for r in b3["runs"]:
+        r["result"]["weighted_score"] = (
+            2.5 if r["configuration"] == "with_skill" else 0.0
+        )
+    b3["criteria_analysis"]["weighted_score"]["paired_delta"] = 2.5
+    g3 = evaluate_gates(_good_review(), b3, _good_trigger())
+    assert g3["status"] == "BLOCKED" and g3["can_persist"] is False
+    assert g3["gates"]["weighted_uplift"]["status"] == "BLOCKED"
+
+    # 4. Run-level measurement_coverage < 1.0 contradicting 100% summary coverage -> BLOCKED
+    b4 = copy.deepcopy(good)
+    b4["runs"][0]["result"]["measurement_coverage"] = 0.5
+    g4 = evaluate_gates(_good_review(), b4, _good_trigger())
+    assert g4["status"] == "BLOCKED" and g4["can_persist"] is False
+    assert g4["gates"]["weighted_uplift"]["status"] == "BLOCKED"
+
+    # 5. Summary measurement_coverage > 1.0 -> BLOCKED
+    b5 = copy.deepcopy(good)
+    b5["criteria_analysis"]["weighted_score"]["measurement_coverage_by_configuration"][
+        "with_skill"
+    ] = 1.5
+    g5 = evaluate_gates(_good_review(), b5, _good_trigger())
+    assert g5["status"] == "BLOCKED" and g5["can_persist"] is False
+    assert g5["gates"]["weighted_uplift"]["status"] == "BLOCKED"
