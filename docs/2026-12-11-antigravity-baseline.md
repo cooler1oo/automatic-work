@@ -135,12 +135,13 @@
 
 > 建仓初始化时，本地已实测通过全部 4 项基础检查：`ruff check .`、`ruff format --check .`、`mypy`、`pytest`。
 
-### 5.2 可选未启用：`execution-gate` 第二层项目级质量闸（`/project-checks`）
+### 5.2 已启用：`execution-gate` 第二层项目级质量闸（`/project-checks`）
 
-`execution-gate` 插件还提供一套按需安装的仓库级增强闸门（`checks/run.py --install`），目前本仓库**尚未签字接入**（全局 `adopted.json` 为空 `{}`），按需可随时开启，提供以下额外能力：
+本仓库已通过 `execution-gate` 插件的 `checks/run.py --install` 完成签字接入（`--status` 全部 8 项绿灯），本地 Git 钩子已升级为 `pre-commit` / `commit-msg` / `pre-push` 三段拦截，额外启用了以下能力：
 
-- 跨语言声明式架构分层边界检查（`layer_rules.toml`）
-- 提交规范与体积限制钩子（`commit-msg`、`commit-size`、`pre-push`）
+- 本地隔离版 `ruff-check` 与 `ruff-format`（零远端拉取依赖）
+- 跨语言声明式架构分层边界检查（`layer_rules.toml` + `tools/eng_checks`）
+- 提交规范与体积限制钩子（`commit-msg` 必须含格式/正文/验证说明、`commit-size`、`pre-push` 干净工作区检查）
 - 设计文档“复用调研”表检查（`tools/doc_checks`）
 - TS/JS 零依赖双轨守卫（如后续引入前端或 Node 脚本时自动生效）
 
