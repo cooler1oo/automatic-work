@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,10 @@ from adapt_comparator import (  # type: ignore[import-not-found]  # noqa: E402
 from aggregate_benchmark import (  # type: ignore[import-not-found]  # noqa: E402
     classify_bucket,
     generate_benchmark,
+)
+from check_dependencies import (  # type: ignore[import-not-found]  # noqa: E402
+    _load_installed_from_dir,
+    check_dependencies,
 )
 from evaluate_quality_gates import (  # type: ignore[import-not-found]  # noqa: E402
     evaluate_gates,
@@ -513,3 +518,346 @@ def test_comparator_all_10_adversarial_scenarios(tmp_path: Path) -> None:
         "without_skill": 3,
     }
     assert b_both["blind_comparator"]["paired_comparisons"] == 3
+
+
+# =====================================================================
+# 4. Quality Gates Adversarial Tests & Mock Persistence Guard
+# =====================================================================
+
+
+def _make_passing_benchmark(
+    tmp_path: Path,
+    repeats: int = 3,
+    cand_a: str = "PASS",
+    cand_b: str = "PASS",
+    base_a: str = "FAIL",
+    base_b: str = "FAIL",
+) -> dict[str, Any]:
+    evals_p = _write_json(tmp_path / "evals.json", _make_structured_evals())
+    for r in range(1, repeats + 1):
+        _write_json(
+            tmp_path / f"eval-1/with_skill/run-{r}/grading.json",
+            _make_grading(cand_a, cand_b),
+        )
+        _write_json(
+            tmp_path / f"eval-1/without_skill/run-{r}/grading.json",
+            _make_grading(base_a, base_b),
+        )
+    return generate_benchmark(tmp_path, skill_name="demo-skill", evals_file=evals_p)
+
+
+def test_quality_gates_happy_path_and_all_9_adversarial_cases(tmp_path: Path) -> None:
+    persisted_calls: list[str] = []
+
+    def mock_persist(gate_report: dict[str, Any]) -> bool:
+        if gate_report["can_persist"]:
+            persisted_calls.append("persist_skill")
+            return True
+        return False
+
+    good_bench = _make_passing_benchmark(tmp_path / "good")
+    rep = evaluate_gates(_make_good_review(), good_bench, _make_good_trigger())
+    _validate_against("quality-gates.schema.json", rep)
+    assert rep["status"] == "PASS" and rep["can_persist"] is True
+    assert mock_persist(rep) is True and len(persisted_calls) == 1
+
+    # 1. Review < 85 -> FAIL
+    r_low = evaluate_gates(
+        {"skill_name": "demo-skill", "overall_score": 84.9, "critical_errors": 0},
+        good_bench,
+        _make_good_trigger(),
+    )
+    assert r_low["status"] == "FAIL" and r_low["can_persist"] is False
+    assert mock_persist(r_low) is False
+
+    # 2. Validator critical error > 0 -> FAIL
+    r_err = evaluate_gates(
+        {"skill_name": "demo-skill", "overall_score": 95.0, "critical_errors": 1},
+        good_bench,
+        _make_good_trigger(),
+    )
+    assert r_err["status"] == "FAIL" and r_err["can_persist"] is False
+
+    # 3. Core acceptance < 100% -> FAIL
+    b_core_fail = _make_passing_benchmark(
+        tmp_path / "core_fail",
+        cand_a="FAIL",
+        cand_b="PASS",
+        base_a="FAIL",
+        base_b="FAIL",
+    )
+    r_core = evaluate_gates(_make_good_review(), b_core_fail, _make_good_trigger())
+    assert (
+        r_core["status"] == "FAIL"
+        and "core_acceptance" in r_core["failed_gates"]
+        and r_core["can_persist"] is False
+    )
+
+    # 4. Critical regression -> FAIL
+    b_reg = _make_passing_benchmark(
+        tmp_path / "crit_reg",
+        cand_a="FAIL",
+        cand_b="PASS",
+        base_a="PASS",
+        base_b="FAIL",
+    )
+    r_reg = evaluate_gates(_make_good_review(), b_reg, _make_good_trigger())
+    assert (
+        r_reg["status"] == "FAIL"
+        and "critical_regression" in r_reg["failed_gates"]
+        and r_reg["can_persist"] is False
+    )
+
+    # 5. Weighted score no uplift (delta == 0) -> FAIL
+    b_flat = _make_passing_benchmark(
+        tmp_path / "flat", cand_a="PASS", cand_b="PASS", base_a="PASS", base_b="PASS"
+    )
+    r_flat = evaluate_gates(_make_good_review(), b_flat, _make_good_trigger())
+    assert (
+        r_flat["status"] == "FAIL"
+        and "weighted_uplift" in r_flat["failed_gates"]
+        and r_flat["can_persist"] is False
+    )
+
+    # 6. Key data NOT_MEASURED -> BLOCKED
+    b_unm = _make_passing_benchmark(
+        tmp_path / "unmeasured",
+        cand_a="PASS",
+        cand_b="NOT_MEASURED",
+        base_a="FAIL",
+        base_b="FAIL",
+    )
+    r_unm = evaluate_gates(_make_good_review(), b_unm, _make_good_trigger())
+    assert r_unm["status"] == "BLOCKED" and r_unm["can_persist"] is False
+
+    # 7. Repeats < 3 -> BLOCKED
+    b_rep2 = _make_passing_benchmark(tmp_path / "rep2", repeats=2)
+    r_rep2 = evaluate_gates(_make_good_review(), b_rep2, _make_good_trigger())
+    assert r_rep2["status"] == "BLOCKED" and r_rep2["can_persist"] is False
+
+    # 8. Natural trigger < 90% without approved exception -> FAIL
+    r_trig_fail = evaluate_gates(
+        _make_good_review(), good_bench, {"tp": 8, "fn": 2, "tn": 10, "fp": 0}
+    )
+    assert (
+        r_trig_fail["status"] == "FAIL"
+        and "natural_trigger" in r_trig_fail["failed_gates"]
+        and r_trig_fail["can_persist"] is False
+    )
+
+    # 9a. Natural trigger < 90% with valid user-approved low-impact exception -> PASS
+    trig_exc = {
+        "tp": 8,
+        "fn": 2,
+        "tn": 10,
+        "fp": 0,
+        "exception": {
+            "user_approved": True,
+            "high_impact_unresolved": False,
+            "impact_assessment": "2 edge-case phrasings missed; low impact; user explicitly approved.",
+            "targeted_fix_applied": True,
+        },
+    }
+    r_trig_exc = evaluate_gates(_make_good_review(), good_bench, trig_exc)
+    assert r_trig_exc["status"] == "PASS" and r_trig_exc["can_persist"] is True
+    assert r_trig_exc["natural_trigger_exception"]["approved"] is True
+
+    # 9b. Unresolved high-impact trigger failure STILL FAILS even if user_approved=True
+    trig_high = {
+        "tp": 5,
+        "fn": 5,
+        "tn": 10,
+        "fp": 0,
+        "exception": {
+            "user_approved": True,
+            "high_impact_unresolved": True,
+            "impact_assessment": "Core prompts fail to trigger",
+        },
+    }
+    r_trig_high = evaluate_gates(_make_good_review(), good_bench, trig_high)
+    assert r_trig_high["status"] == "FAIL" and r_trig_high["can_persist"] is False
+
+    assert len(persisted_calls) == 1
+
+
+# =====================================================================
+# 5. Metadata Placeholders
+# =====================================================================
+
+
+def test_no_fake_metadata_placeholders(tmp_path: Path) -> None:
+    _make_passing_benchmark(tmp_path)
+    bench_no_meta = generate_benchmark(tmp_path, evals_file=tmp_path / "evals.json")
+    _validate_against("benchmark.schema.json", bench_no_meta)
+    for k in ("skill_name", "skill_path", "executor_model", "analyzer_model"):
+        assert bench_no_meta["metadata"][k] is None
+    serialized = json.dumps(bench_no_meta)
+    for bad in ("<model-name>", "<skill-name>", "<path/to/skill>"):
+        assert bad not in serialized
+
+
+# =====================================================================
+# 6. JSON Schema Validation & $schema Resolution
+# =====================================================================
+
+
+def test_all_schemas_valid_and_dollar_schema_paths_resolve() -> None:
+    schema_files = sorted(SCHEMAS_DIR.glob("*.schema.json"))
+    # 10 skill-engineering schemas + 2 native workflow orchestrator schemas
+    assert len(schema_files) == 12
+    registry = _build_schema_registry()
+    for sp in schema_files:
+        schema_obj = json.loads(sp.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator.check_schema(schema_obj)
+
+    json_files = [
+        REPO_ROOT
+        / "modules/skill-engineering/skills/skill-optimizer/references/config.json",
+        REPO_ROOT
+        / "modules/skill-engineering/skills/skill-optimizer/references/rubrics/description.json",
+        REPO_ROOT
+        / "modules/skill-engineering/skills/skill-optimizer/references/rubrics/content.json",
+    ]
+    for jf in json_files:
+        doc = json.loads(jf.read_text(encoding="utf-8"))
+        ref = doc["$schema"]
+        resolved = (jf.parent / ref).resolve()
+        assert resolved.is_file(), f"Broken $schema path in {jf}: {ref}"
+        schema_obj = json.loads(resolved.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(schema_obj, registry=registry).validate(doc)
+
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_against(
+            "criterion.schema.json",
+            {
+                "id": "c1",
+                "description": "x",
+                "weight": 0,
+                "core": True,
+                "critical": False,
+            },
+        )
+    with pytest.raises(jsonschema.ValidationError):
+        _validate_against(
+            "comparison.schema.json",
+            {
+                "winner": "A",
+                "reasoning": "x",
+                "rubric": {"A": {"overall_score": 8}, "B": {"overall_score": 4}},
+                "mapping": {"A": "with_skill", "B": "without_skill"},
+            },
+        )
+
+
+# =====================================================================
+# 7. Tracker Routing Consistency
+# =====================================================================
+
+
+def test_tracker_routing_consistency_across_four_skills() -> None:
+    policy = (
+        REPO_ROOT
+        / "modules/workflow-core/skills/eng-flow/references/TRACKER-ROUTING.md"
+    ).read_text(encoding="utf-8")
+    assert "local-markdown" in policy
+    assert "MCP availability is NOT configuration" in policy
+    assert "No silent failover" in policy
+
+    for rel in (
+        "modules/workflow-core/skills/wayfinder/SKILL.md",
+        "modules/workflow-core/skills/to-spec/SKILL.md",
+        "modules/workflow-core/skills/to-tickets/SKILL.md",
+        "modules/build-and-verify/skills/implement-spec/SKILL.md",
+    ):
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "TRACKER-ROUTING.md" in text, f"{rel} missing TRACKER-ROUTING.md"
+        assert "local-markdown" in text, f"{rel} missing local-markdown default"
+        assert "fall back automatically to GitHub MCP" not in text
+        assert "silently switching" in text, f"{rel} missing no-silent-failover rule"
+
+    def resolve_tracker(
+        repo_cfg: str | None,
+        user_spec: str | None,
+        existing_proj: str | None,
+        github_mcp_avail: bool,
+        tracker_down: bool,
+    ) -> str:
+        _ = github_mcp_avail
+        chosen = repo_cfg or existing_proj or user_spec or "local-markdown"
+        if tracker_down and chosen != "local-markdown":
+            return f"BLOCKED:{chosen}"
+        return chosen
+
+    assert resolve_tracker("github", None, None, True, False) == "github"
+    assert resolve_tracker("linear", None, None, True, False) == "linear"
+    assert resolve_tracker(None, None, None, False, False) == "local-markdown"
+    assert resolve_tracker(None, None, None, True, False) == "local-markdown"
+    assert resolve_tracker(None, "github", None, True, False) == "github"
+    assert resolve_tracker("github", None, "github", True, True) == "BLOCKED:github"
+
+
+# =====================================================================
+# 8. External Dependencies & Bundle Hygiene
+# =====================================================================
+
+
+def test_external_dependencies_checker() -> None:
+    manifest = REPO_ROOT / "contracts/external-dependencies.json"
+    r_none = check_dependencies(manifest, installed_skills=set())
+    assert r_none["overall_status"] == "BLOCKED_FEATURES_PRESENT"
+    statuses = {d["name"]: d["status"] for d in r_none["dependencies"]}
+    assert statuses["research"] == "MISSING_REQUIRED"
+    assert statuses["setup-matt-pocock-skills"] == "MISSING_OPTIONAL"
+    assert statuses["grill-me"] == "MISSING_OPTIONAL"
+
+    r_ok = check_dependencies(manifest, installed_skills={"research"})
+    assert r_ok["overall_status"] == "READY"
+    assert {d["name"]: d["status"] for d in r_ok["dependencies"]}[
+        "research"
+    ] == "AVAILABLE"
+
+    r_nc = check_dependencies(manifest, installed_skills=None)
+    assert r_nc["overall_status"] == "NOT_CHECKED"
+
+    # Scanning this repo's modules/ directory satisfies all declared dependencies -> READY
+    installed_in_repo = _load_installed_from_dir(REPO_ROOT / "modules")
+    r_repo = check_dependencies(manifest, installed_skills=installed_in_repo)
+    assert r_repo["overall_status"] == "READY"
+
+
+def test_bundle_invariants_46_skills_valid_and_no_web_legacy_tokens() -> None:
+    skill_mds = sorted((REPO_ROOT / "modules").glob("**/SKILL.md"))
+    assert len(skill_mds) == 46
+
+    plugin_manifest = json.loads(
+        (REPO_ROOT / "plugin.json").read_text(encoding="utf-8")
+    )
+    registered_skill_mds: set[Path] = set()
+    for rel_dir in plugin_manifest["skills"]:
+        skills_dir = (REPO_ROOT / rel_dir).resolve()
+        assert skills_dir.is_dir(), f"Missing skill directory in plugin.json: {rel_dir}"
+        registered_skill_mds.update(skills_dir.glob("**/SKILL.md"))
+    assert len(registered_skill_mds) == 46
+
+    forbidden_web_tokens = (
+        "lookup_skills",
+        "skills:save_skill",
+        "skills:update_skill",
+        "conversations:read",
+        "get_skill_resources",
+    )
+    val_script = SKILL_ENG_SCRIPTS / "validate_skill.py"
+    for sf in skill_mds:
+        text = sf.read_text(encoding="utf-8")
+        for token in forbidden_web_tokens:
+            assert token not in text, f"Legacy web token '{token}' found in {sf}"
+
+        proc = subprocess.run(
+            [sys.executable, str(val_script), str(sf.parent), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        res = json.loads(proc.stdout)
+        assert res["errors"] == [], f"{sf} errors: {res['errors']}"
+        assert res["warnings"] == [], f"{sf} warnings: {res['warnings']}"
