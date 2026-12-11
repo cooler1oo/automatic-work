@@ -3,6 +3,8 @@
 Antigravity 工作流设计与规范档案仓库（基于 `ai-era-ci-template` Python 骨架创建）。
 
 - **当前环境规范与闸门基线**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)（已脱敏，涵盖定制体系、原生 `run_workflow` 规范、软规范优先级、硬闸门 Hooks 与仓库 CI 现状）。
+- **全量插件健康度体检与本机改造档案**：见 [docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)。
+- **核心术语表与架构决策**：见 [GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
 
 检查拆成三个时候：
 
