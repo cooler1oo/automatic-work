@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.schema.json",
+  "title": "Skill Optimizer Review Config",
+  "description": "Weights for static skill Review (validation + description/content rubric judges). Separate from Experiment A task criteria weights.",
+  "type": "object",
+  "required": [
+    "validation_weight",
+    "judges"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "validation_weight": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "judges": {
+      "type": "object",
+      "required": [
+        "description",
+        "content"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "type": "object",
+          "required": [
+            "weight"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "weight": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            }
+          }
+        },
+        "content": {
+          "type": "object",
+          "required": [
+            "weight"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "weight": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 1.0
+            }
+          }
+        }
+      }
+    }
+  }
+}

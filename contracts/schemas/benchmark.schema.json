@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "benchmark.schema.json",
+  "title": "Aggregated Skill Benchmark (benchmark.json)",
+  "description": "Unified benchmark output separating objective grader evidence, blind comparator evidence, weighted/core/critical metrics, and four-bucket classification.",
+  "type": "object",
+  "required": [
+    "metadata",
+    "status",
+    "evidence_summary",
+    "comparison",
+    "runs",
+    "run_summary",
+    "criteria_analysis",
+    "bucket_summary"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "skill_name",
+        "skill_path",
+        "executor_model",
+        "analyzer_model",
+        "timestamp",
+        "evals_run",
+        "runs_per_configuration",
+        "run_counts_by_configuration"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "skill_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "not": {
+            "const": "<skill-name>"
+          }
+        },
+        "skill_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "not": {
+            "const": "<path/to/skill>"
+          }
+        },
+        "executor_model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "not": {
+            "const": "<model-name>"
+          }
+        },
+        "analyzer_model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "not": {
+            "const": "<model-name>"
+          }
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "evals_run": {
+          "type": "array"
+        },
+        "runs_per_configuration": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "run_counts_by_configuration": {
+          "type": "object"
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "COMPARABLE",
+        "INCONCLUSIVE"
+      ]
+    },
+    "evidence_summary": {
+      "type": "object",
+      "required": [
+        "has_objective_grader",
+        "has_blind_comparator",
+        "has_comparator_expectations",
+        "evidence_types",
+        "criteria_mode"
+      ],
+      "properties": {
+        "has_objective_grader": {
+          "type": "boolean"
+        },
+        "has_blind_comparator": {
+          "type": "boolean"
+        },
+        "has_comparator_expectations": {
+          "type": "boolean"
+        },
+        "evidence_types": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "criteria_mode": {
+          "type": "string",
+          "enum": [
+            "STRUCTURED",
+            "LEGACY_UNWEIGHTED",
+            "SUBJECTIVE_ONLY",
+            "NONE",
+            "INVALID"
+          ]
+        }
+      }
+    },
+    "comparison": {
+      "type": "object"
+    },
+    "runs": {
+      "type": "array"
+    },
+    "run_summary": {
+      "type": "object"
+    },
+    "blind_comparator": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "criteria_analysis": {
+      "type": "object",
+      "required": [
+        "criteria_mode",
+        "weighted_score",
+        "core_acceptance",
+        "critical_regression",
+        "validation_errors"
+      ]
+    },
+    "bucket_summary": {
+      "type": "object"
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

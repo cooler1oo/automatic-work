@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "canonical-record.schema.json",
+  "title": "Canonical Evaluation Record",
+  "description": "Normalized evaluation record produced from either Objective Grader or Unblinded Blind Comparator, with verifiable SHA-256 integrity proof.",
+  "type": "object",
+  "required": [
+    "record_type",
+    "evidence_source",
+    "eval_id",
+    "run_number",
+    "source_file"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "record_type": {
+      "type": "string",
+      "enum": [
+        "grader_run",
+        "comparator_pair"
+      ]
+    },
+    "evidence_source": {
+      "type": "string",
+      "enum": [
+        "objective_grader",
+        "blind_comparator_with_expectations",
+        "blind_comparator_subjective_only"
+      ]
+    },
+    "eval_id": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "run_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "source_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mapping_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "blind_integrity_valid": {
+      "type": "boolean"
+    },
+    "integrity_proof": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "comparison_sha256",
+        "mapping_sha256"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "algorithm": {
+          "type": "string",
+          "const": "sha256"
+        },
+        "comparison_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "mapping_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{64}$"
+        },
+        "verified_at": {
+          "type": "string"
+        },
+        "verifier": {
+          "type": "string"
+        }
+      }
+    },
+    "mapping": {
+      "type": "object"
+    },
+    "winner_label": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "A",
+        "B",
+        "TIE",
+        null
+      ]
+    },
+    "winner_configuration": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rubric_scores": {
+      "type": "object"
+    },
+    "configurations": {
+      "type": "object"
+    },
+    "evaluator_metadata": {
+      "type": "object"
+    }
+  }
+}

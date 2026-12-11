@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eng-flow.local/schemas/code-review-report.schema.json",
+  "title": "Two-Axis Code Review Report",
+  "description": "Structured output contract for the native Antigravity two-axis (Standards + Spec) code-review workflow.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fixed_point",
+    "spec_source",
+    "axes",
+    "summary",
+    "status"
+  ],
+  "properties": {
+    "fixed_point": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spec_source": {
+      "type": ["string", "null"]
+    },
+    "high_risk": {
+      "type": "boolean",
+      "default": false
+    },
+    "axes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["standards", "spec"],
+      "properties": {
+        "standards": {
+          "$ref": "#/$defs/axis_report"
+        },
+        "spec": {
+          "$ref": "#/$defs/axis_report"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["blocking_count", "non_blocking_count", "worst_blocking"],
+      "properties": {
+        "blocking_count": { "type": "integer", "minimum": 0 },
+        "non_blocking_count": { "type": "integer", "minimum": 0 },
+        "worst_blocking": { "type": ["string", "null"] }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["PASS", "CHANGES_REQUESTED"]
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "file", "rule", "summary"],
+      "properties": {
+        "severity": { "type": "string", "enum": ["P0", "P1", "P2"] },
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "type": ["integer", "null"], "minimum": 1 },
+        "rule": { "type": "string", "minLength": 1 },
+        "summary": { "type": "string", "minLength": 1 },
+        "evidence": { "type": "string" }
+      }
+    },
+    "axis_report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["skipped", "findings"],
+      "properties": {
+        "skipped": { "type": "boolean" },
+        "skip_reason": { "type": ["string", "null"] },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/finding" }
+        }
+      }
+    }
+  }
+}

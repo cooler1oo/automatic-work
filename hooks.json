@@ -1,0 +1,58 @@
+{
+  "execution-gate": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python modules/execution-gate/scripts/agate.py session",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python modules/execution-gate/scripts/agate.py pre",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python modules/execution-gate/scripts/agate.py post",
+            "timeout": 8
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python modules/execution-gate/scripts/agate.py stop",
+        "timeout": 8
+      }
+    ]
+  },
+  "ponytail-mode": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node modules/ponytail/scripts/antigravity-hook.js",
+        "timeout": 10
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node modules/ponytail/scripts/antigravity-hook.js",
+        "timeout": 10
+      }
+    ]
+  }
+}

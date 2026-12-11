@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quality-gates.schema.json",
+  "title": "Release Quality Gates Verdict (quality_gates_report.json)",
+  "description": "Machine-verifiable release gate output enforcing single-source policy from quality-gates.md.",
+  "type": "object",
+  "required": [
+    "policy_source",
+    "status",
+    "can_persist",
+    "gates",
+    "failed_gates",
+    "blocked_reasons"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "policy_source": {
+      "type": "string"
+    },
+    "skill_name": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "PARTIAL PASS",
+        "FAIL",
+        "BLOCKED"
+      ]
+    },
+    "can_persist": {
+      "type": "boolean"
+    },
+    "gates": {
+      "type": "object"
+    },
+    "failed_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blocked_reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "natural_trigger_exception": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "resource_overhead": {
+      "type": "object"
+    }
+  }
+}

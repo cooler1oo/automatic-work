@@ -1,0 +1,26 @@
+{
+  "name": "eng-flow",
+  "displayName": "Eng Flow (Antigravity Native)",
+  "version": "1.0.0",
+  "description": "Unified Antigravity-native engineering workflow plugin consolidating tiered routing (S/M/L), deterministic execution-gate hard gates, pluggable collaboration strategies, ponytail minimal-code constraints, mounted specialist checklists, and native run_workflow orchestrators.",
+  "license": "MIT",
+  "skills": [
+    "./modules/workflow-core/skills",
+    "./modules/build-and-verify/skills",
+    "./modules/retro-and-high-ambition/skills",
+    "./modules/skill-engineering/skills",
+    "./modules/utilities/skills",
+    "./modules/ponytail/skills",
+    "./modules/execution-gate/skills"
+  ],
+  "hooks": "./hooks.json",
+  "keywords": [
+    "eng-flow",
+    "workflow",
+    "tdd",
+    "code-review",
+    "execution-gate",
+    "ponytail",
+    "skill-engineering"
+  ]
+}

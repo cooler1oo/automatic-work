@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://eng-flow.local/schemas/skill-eval-pipeline.schema.json",
+  "title": "Skill Engineering P4-P7 Evaluation Pipeline Report",
+  "description": "Structured output contract for the native Antigravity skill evaluation & release gating workflow.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "skill_name",
+    "skill_dir",
+    "artifacts",
+    "status",
+    "can_persist",
+    "failed_gates"
+  ],
+  "properties": {
+    "skill_name": { "type": "string", "minLength": 1 },
+    "skill_dir": { "type": "string", "minLength": 1 },
+    "review_score": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "validation_path",
+        "review_score_path",
+        "benchmark_path",
+        "trigger_eval_path",
+        "quality_gates_report_path"
+      ],
+      "properties": {
+        "validation_path": { "type": "string", "minLength": 1 },
+        "review_score_path": { "type": "string", "minLength": 1 },
+        "benchmark_path": { "type": ["string", "null"] },
+        "trigger_eval_path": { "type": ["string", "null"] },
+        "quality_gates_report_path": { "type": "string", "minLength": 1 }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": ["PASS", "PARTIAL PASS", "FAIL", "BLOCKED"]
+    },
+    "can_persist": { "type": "boolean" },
+    "failed_gates": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

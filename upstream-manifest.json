@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0.0",
+  "policy": "read-only-check-no-auto-overwrite",
+  "upstreams": [
+    {
+      "id": "mattpocock-skills",
+      "repo_url": "https://github.com/mattpocock/skills.git",
+      "default_branch": "main",
+      "synced_commit": null,
+      "sync_note": "Cherry-picked 8 non-overlapping utility skills (research, setup-matt-pocock-skills, grill-me, triage, wizard, teach, wait-what, to-questionnaire) and adapted to Antigravity native conventions.",
+      "local_mappings": [
+        "modules/utilities/skills"
+      ]
+    },
+    {
+      "id": "ponytail",
+      "repo_url": "https://github.com/DietrichGebert/ponytail.git",
+      "default_branch": "main",
+      "synced_commit": null,
+      "sync_note": "Internalized Antigravity dynamic hook (SessionStart + PreInvocation) and 4 core skills (ponytail, ponytail-audit, ponytail-debt, ponytail-review), dropping static benchmark display.",
+      "local_mappings": [
+        "modules/ponytail"
+      ]
+    }
+  ]
+}

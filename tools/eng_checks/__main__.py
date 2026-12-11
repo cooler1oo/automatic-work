@@ -29,7 +29,18 @@ def _report(problems: Sequence[object], scope: str) -> int:
     return 1
 
 
+def _configure_stdio() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _configure_stdio()
     ap = argparse.ArgumentParser(prog="python -m tools.eng_checks")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--arch", action="store_true", help="架构边界（CI 用）")
