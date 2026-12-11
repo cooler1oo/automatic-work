@@ -1,0 +1,9 @@
+# ① 提交前检查：每次 git commit 之前在你自己电脑上跑，几秒钟就完。
+# rev 应与 CI/项目中的 ruff 版本保持同步。
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.9
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
