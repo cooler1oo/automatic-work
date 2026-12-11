@@ -1,7 +1,7 @@
 # Antigravity 原生 `eng-flow` v1.0 规格说明书（Spec）
 
-> **标签**：`ready-for-agent`（Phase 0 已就绪；完整实施待深度审计补完微观改造清单后重新 `/to-tickets`）  
-> **状态**：宏观架构已冻结（基于 `/grill-with-docs` 访谈共识、源码实测与 `/to-spec` 规范综合产出）  
+> **标签**：`ready-for-agent`（宏观架构 + 微观质量审计改造清单已全部冻结，可全量 `/to-tickets` 与 `/implement-spec` 实施）  
+> **状态**：最终定稿（基于 `/grill-with-docs` 访谈共识、Phase 0.5 除旧体检、33+7 技能深度静态审计与用户最终拍板）  
 > **领域术语与架构决策锚点**：遵循 [GLOSSARY.md](../../GLOSSARY.md) 统一术语，严格遵守 [ADR-0001](../adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)、[ADR-0002](../adr/2026-12-11-0002-monorepo-eng-flow-consolidation.md) 与 [ADR-0003](../adr/2026-12-11-0003-hard-gates-and-pluggable-orchestration.md)。
 
 ---
@@ -80,11 +80,15 @@
 - 采用 `git subtree` 完整并入原独立 `execution-gate` 仓库历史，同时回收本机已装版本的 Windows 终端 UTF-8 流重配置修复。
 - 并入后立即移除子模块内部与大仓重复或滞后的 CI、pre-commit 与独立打包配置，逐条核对既有拦截规则与测试，清除过时逻辑后再叠加新闸门能力。
 
-### 3. 零损失技能治理与平台适配决策
-- 保留 46 个具备独立价值的顶层技能；将全部低频或人工显式工具统一标记 `disable-model-invocation: true` 以防止抢占自动路由。
-- 仅淘汰与总控路由正面冲突的旧路由器（`ask-matt`）及无工程作用的静态跑分展示（`ponytail-gain`）；将静态帮助（`ponytail-help`）并入精简约束主技能；合并两份字节相同的技能静态校验脚本为单一共享实现。
-- 全量清除 Gemini 网页端遗留工具名（`lookup_skills`、`user:` 前缀、`skills:save_skill`、`skills:update_skill`）与旧平台规则文件名（`CLAUDE.md` 统一适配为 `AGENTS.md` 并兼容既有项目）；解除禁止仓库级 `AGENTS.md` 的历史约束。
-- 合并 `execution-gate`（Python）与 `ponytail`（Node.js）两套生命周期钩子至统一插件钩子清单，利用不同顶层键名实现零冲突共存。
+### 3. 零损失技能治理、最小侵入改造与平台适配决策
+- **外科手术式最小侵入原则（Surgical Edit）**：保留上游验证过的技能正文（如 `pr`、`tdd`、`grilling`、`diagnosing-bugs`、`domain-modeling`、`no-prose`、`retro` 等），原则上不重做正文，仅做两类精准修改：① 替换在 Antigravity 中失效的网页端工具词与路径；② 在 frontmatter 的 `description` 中补齐中文自然触发短语（针对所有开放自动触发的技能）并修补过短描述（如 `pr` 补全动作与非触发边界）。
+- **5 个核心枢纽实质升级**：仅对必须对接新架构的 5 个核心枢纽做正文升级——`eng-flow`（写入可插拔协作策略层 `direct`/`coordinator`/`swarm`、挂载 4 项专家检查清单、删薄 9 处熔断散文）、`code-review`（对接双轴原生 `run_workflow`）、`skill-engineering`/`skill-creator`/`skill-optimizer`（对接 P4~P7 原生 `run_workflow`、`can_persist` 硬闸门及 Antigravity 原生文件/会话路径）。
+- **46 技能精确触发分层（30 自动 / 16 手动）**：
+  - **保留自动触发（30 个）**：`eng-flow` 总路由、S/M/L 流水线自动调用的全部核心技能（含 `grill-with-docs`、`grilling`、`domain-modeling`、`in-your-own-words`、`reframe`、`sharpen`、`to-spec`、`to-tickets`、`wayfinder`、`architect`、`benchmark-checklist`、`blast-radius`、`code-review`、`codebase-design`、`diagnosing-bugs`、`handoff`、`implement`、`implement-spec`、`pr`、`prototype`、`tdd`、`retro`、`writing-for-agents`）、技能工程 3 件套（`skill-engineering`、`skill-creator`、`skill-optimizer`）、`research`（`wayfinder:research` 必需外部依赖）、`ponytail` 主约束与 `project-checks`。
+  - **设为手动触发 `disable-model-invocation: true`（16 个）**：4 个高野心独立轨道（`perf-100x`、`cut-half`、`prove-invariants`、`harden-tests`）、2 个重型仓库审计（`improve-codebase-architecture`、`no-prose`）、周边工具 7 项（`setup-matt-pocock-skills`、`grill-me`、`triage`、`wizard`、`teach`、`wait-what`、`questionnaire`）与 `ponytail` 3 个专项命令（`ponytail-audit`、`ponytail-debt`、`ponytail-review`，防抢占主 `code-review` 路由）。
+- **7 技能补充包标准名与模板完整保留**：周边模块按标准名纳入 `research`、`setup-matt-pocock-skills`、`grill-me`（与 `00-EXTERNAL-DEPENDENCIES.json` 对齐确保 `check_dependencies.py -> READY`）、`triage`、`wizard`、`teach`、`wait-what` 及 `questionnaire`，并完整保留同目录配套模板文件（`setup-matt-pocock-skills` 5 份模板、`triage` 2 份规范、`wizard/template.sh`、`teach` 4 份格式规范）。
+- **淘汰与去重**：仅淘汰冲突旧路由器（`ask-matt`）与无工程价值的静态跑分展示（`ponytail-gain`）；将静态帮助（`ponytail-help`）并入精简约束主技能；合并两份字节相同的 `validate_skill.py` 为单一共享实现，并为 `package_skill.py` 等脚本补齐 Windows UTF-8 流处理与跨平台 `python` 命令指引。
+- **全量清除网页端遗留词与钩子合并**：全量清除 `lookup_skills`、`user:` 前缀、`skills:save_skill`、`skills:update_skill`、`conversations:read`、`get_skill_resources`、`/tmp/` POSIX 硬编码路径与旧平台规则文件名（`CLAUDE.md` 适配为 `AGENTS.md` 并兼容既有项目）；解除禁止仓库级 `AGENTS.md` 的历史约束。合并 `execution-gate`（Python）与 `ponytail`（Node.js）两套生命周期钩子至统一根 `hooks.json`，利用不同顶层键名实现零冲突共存。
 
 ### 4. `execution-gate` 两项新硬闸门与可选开关契约
 - **2 次连续失败熔断（Circuit Breaker）**：
