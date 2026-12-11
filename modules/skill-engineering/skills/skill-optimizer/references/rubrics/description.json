@@ -1,5 +1,5 @@
 {
-  "$schema": "../schemas/rubric.schema.json",
+  "$schema": "../../../../../../contracts/schemas/rubric.schema.json",
   "evaluation_target": "description",
   "scale": {
     "min": 1,
