@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# execution-gate 本机运行时文件（严禁提交）
+data/
+adopted.json
