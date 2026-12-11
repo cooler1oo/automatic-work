@@ -153,10 +153,14 @@ def test_read_normalizes_case_separators_relative_and_extended_prefix(tmp_path):
             },
             state_dir,
         )
-        assert out == {"decision": "allow"}, f"Unexpected block for variant {candidate}: {out}"
+        assert out == {"decision": "allow"}, (
+            f"Unexpected block for variant {candidate}: {out}"
+        )
 
 
-def test_mcp_read_slices_unlocks_only_read_targets_including_windows_line_ranges(tmp_path):
+def test_mcp_read_slices_unlocks_only_read_targets_including_windows_line_ranges(
+    tmp_path,
+):
     state_dir = str(tmp_path / "state")
     work = tmp_path / "work"
     src = work / "src"
@@ -366,7 +370,13 @@ def test_mcp_batch_search_unlocks_only_matched_files(tmp_path):
                 "results": [
                     {
                         "query": "token",
-                        "matches": [{"path": "src/mcp_hit.ts", "line": 1, "text": "export const token = 1;"}],
+                        "matches": [
+                            {
+                                "path": "src/mcp_hit.ts",
+                                "line": 1,
+                                "text": "export const token = 1;",
+                            }
+                        ],
                     },
                     {
                         "query": "empty",
@@ -420,7 +430,10 @@ def test_mcp_batch_search_mixed_hit_and_zero_matches_keeps_hit(tmp_path):
             "cwd": str(work),
             "toolCall": {
                 "name": "mcp_agy-dart_fast_batch_search",
-                "args": {"cwd": str(work), "queries": [{"pattern": "token"}, {"pattern": "nope"}]},
+                "args": {
+                    "cwd": str(work),
+                    "queries": [{"pattern": "token"}, {"pattern": "nope"}],
+                },
             },
             "output": (
                 "## query 1: token\n"
@@ -457,7 +470,9 @@ def test_mcp_batch_search_mixed_hit_and_zero_matches_keeps_hit(tmp_path):
     assert "INV" in (out_miss.get("reason") or ""), out_miss
 
 
-def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verification(tmp_path):
+def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verification(
+    tmp_path,
+):
     state_dir = str(tmp_path / "state")
     work = tmp_path / "work"
     work.mkdir()
@@ -484,7 +499,9 @@ def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verificat
         },
         state_dir,
     )
-    out_stop_py = run_hook("stop", {"conversationId": sid_code, "cwd": str(work)}, state_dir)
+    out_stop_py = run_hook(
+        "stop", {"conversationId": sid_code, "cwd": str(work)}, state_dir
+    )
     assert out_stop_py.get("decision") == "continue", out_stop_py
 
     # Native write_to_file creating new frontend file -> allowed by INV, tracked for frontend verification
@@ -509,7 +526,9 @@ def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verificat
         },
         state_dir,
     )
-    out_stop_tsx = run_hook("stop", {"conversationId": sid_front, "cwd": str(work)}, state_dir)
+    out_stop_tsx = run_hook(
+        "stop", {"conversationId": sid_front, "cwd": str(work)}, state_dir
+    )
     assert out_stop_tsx.get("decision") == "continue", out_stop_tsx
     assert "FRONTEND" in (out_stop_tsx.get("reason") or ""), out_stop_tsx
 
@@ -524,7 +543,9 @@ def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verificat
                 "name": "mcp_agy-dart_fast_apply_edits",
                 "args": {
                     "cwd": str(work),
-                    "edits": [{"path": "created_via_mcp.py", "old": "", "new": "x = 1\n"}],
+                    "edits": [
+                        {"path": "created_via_mcp.py", "old": "", "new": "x = 1\n"}
+                    ],
                 },
             },
         },
@@ -540,13 +561,17 @@ def test_new_code_and_frontend_files_exempt_from_inv_but_still_require_verificat
                 "name": "mcp_agy-dart_fast_apply_edits",
                 "args": {
                     "cwd": str(work),
-                    "edits": [{"path": "created_via_mcp.py", "old": "", "new": "x = 1\n"}],
+                    "edits": [
+                        {"path": "created_via_mcp.py", "old": "", "new": "x = 1\n"}
+                    ],
                 },
             },
         },
         state_dir,
     )
-    out_stop_mcp = run_hook("stop", {"conversationId": sid_mcp, "cwd": str(work)}, state_dir)
+    out_stop_mcp = run_hook(
+        "stop", {"conversationId": sid_mcp, "cwd": str(work)}, state_dir
+    )
     assert out_stop_mcp.get("decision") == "continue", out_stop_mcp
 
 
@@ -579,7 +604,9 @@ def test_existing_lock_and_snapshot_files_are_exempt_from_inv(tmp_path, rel_path
         },
         state_dir,
     )
-    assert out == {"decision": "allow"}, f"Expected INV exemption for {rel_path}, got {out}"
+    assert out == {"decision": "allow"}, (
+        f"Expected INV exemption for {rel_path}, got {out}"
+    )
 
 
 def test_mcp_apply_edits_enforces_inv_across_all_batch_targets(tmp_path):

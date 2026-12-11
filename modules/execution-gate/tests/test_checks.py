@@ -44,7 +44,9 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
         errors="replace",
         timeout=30,
     )
-    assert res.returncode == 0, f"git {' '.join(args)} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}"
+    assert res.returncode == 0, (
+        f"git {' '.join(args)} failed ({res.returncode}):\n{res.stdout}\n{res.stderr}"
+    )
     return res
 
 
@@ -68,8 +70,12 @@ def test_generic_arch_template_no_kb_coupling() -> None:
     with tempfile.TemporaryDirectory() as td:
         p = Path(td)
         (p / "tools").mkdir()
-        shutil.copytree(KIT / "checks" / "template" / "eng_checks", p / "tools" / "eng_checks")
-        shutil.copy2(KIT / "checks" / "template" / "layer_rules.toml", p / "layer_rules.toml")
+        shutil.copytree(
+            KIT / "checks" / "template" / "eng_checks", p / "tools" / "eng_checks"
+        )
+        shutil.copy2(
+            KIT / "checks" / "template" / "layer_rules.toml", p / "layer_rules.toml"
+        )
         r = subprocess.run(
             [sys.executable, "-m", "tools.eng_checks", "--arch"],
             cwd=str(p),
@@ -88,7 +94,7 @@ def test_gate_new_tools_and_multi_segment_test_cmd() -> None:
     import gate_core
 
     assert gate_core.test_cmd("cd backend && pytest -q")
-    assert gate_core.test_cmd(r'C:\Python312\python.exe -m pytest tests/')
+    assert gate_core.test_cmd(r"C:\Python312\python.exe -m pytest tests/")
     assert gate_core.test_cmd("uv run pytest")
     assert not gate_core.test_cmd("npm run build")
 
@@ -189,7 +195,9 @@ def test_gate_stop_discovers_git_root_from_subdir_and_worktree() -> None:
         r_hint = subprocess.run(
             [sys.executable, str(plugin / "scripts" / "agate.py"), "stop"],
             cwd=str(subdir),
-            input=json.dumps({"conversationId": "stop-subdir-hint", "cwd": str(subdir)}),
+            input=json.dumps(
+                {"conversationId": "stop-subdir-hint", "cwd": str(subdir)}
+            ),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -198,7 +206,9 @@ def test_gate_stop_discovers_git_root_from_subdir_and_worktree() -> None:
             timeout=30,
         )
         assert r_hint.returncode == 0, r_hint.stderr
-        assert "checks" in r_hint.stderr and "run.py" in r_hint.stderr, r_hint.stderr + r_hint.stdout
+        assert "checks" in r_hint.stderr and "run.py" in r_hint.stderr, (
+            r_hint.stderr + r_hint.stdout
+        )
         mono_key = os.path.normcase(str(mono.resolve()))
         adopted_data = json.loads(adopted_path.read_text(encoding="utf-8"))
         assert ("_hinted_" + mono_key) in adopted_data, adopted_data
@@ -208,7 +218,9 @@ def test_gate_stop_discovers_git_root_from_subdir_and_worktree() -> None:
         r_block = subprocess.run(
             [sys.executable, str(plugin / "scripts" / "agate.py"), "stop"],
             cwd=str(subdir),
-            input=json.dumps({"conversationId": "stop-subdir-block", "cwd": str(subdir)}),
+            input=json.dumps(
+                {"conversationId": "stop-subdir-block", "cwd": str(subdir)}
+            ),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -224,7 +236,9 @@ def test_gate_stop_discovers_git_root_from_subdir_and_worktree() -> None:
         wt = root / "wt-repo"
         wt_sub = wt / "packages" / "app"
         wt_sub.mkdir(parents=True)
-        (wt / ".git").write_text("gitdir: ../mono-repo/.git/worktrees/wt-repo\n", encoding="utf-8")
+        (wt / ".git").write_text(
+            "gitdir: ../mono-repo/.git/worktrees/wt-repo\n", encoding="utf-8"
+        )
         wt_key = os.path.normcase(str(wt.resolve()))
 
         r_wt_hint = subprocess.run(
@@ -238,7 +252,9 @@ def test_gate_stop_discovers_git_root_from_subdir_and_worktree() -> None:
             env=base_env,
             timeout=30,
         )
-        assert "checks" in r_wt_hint.stderr and "run.py" in r_wt_hint.stderr, r_wt_hint.stderr + r_wt_hint.stdout
+        assert "checks" in r_wt_hint.stderr and "run.py" in r_wt_hint.stderr, (
+            r_wt_hint.stderr + r_wt_hint.stdout
+        )
 
         adopted_path.write_text(json.dumps({wt_key: True}), encoding="utf-8")
         r_wt_block = subprocess.run(
@@ -301,7 +317,9 @@ def test_language_profile_detection_single_and_monorepo() -> None:
         # 1) Python-only 仓库
         py_repo = root / "py-only"
         _init_git_repo(py_repo)
-        (py_repo / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+        (py_repo / "pyproject.toml").write_text(
+            "[project]\nname='demo'\n", encoding="utf-8"
+        )
         r_py = run(["--status", "--target", str(py_repo)], env=env)
         assert "Language Profile: python" in r_py.stdout, r_py.stdout
         assert "ts/js" not in r_py.stdout, r_py.stdout
@@ -322,9 +340,13 @@ def test_language_profile_detection_single_and_monorepo() -> None:
         mono1 = root / "mono-basic"
         _init_git_repo(mono1)
         (mono1 / "backend").mkdir()
-        (mono1 / "backend" / "pyproject.toml").write_text("[project]\nname='api'\n", encoding="utf-8")
+        (mono1 / "backend" / "pyproject.toml").write_text(
+            "[project]\nname='api'\n", encoding="utf-8"
+        )
         (mono1 / "frontend").mkdir()
-        (mono1 / "frontend" / "package.json").write_text('{"name":"ui"}\n', encoding="utf-8")
+        (mono1 / "frontend" / "package.json").write_text(
+            '{"name":"ui"}\n', encoding="utf-8"
+        )
         r_m1 = run(["--status", "--target", str(mono1 / "frontend")], env=env)
         assert "Language Profile: fullstack" in r_m1.stdout, r_m1.stdout
         assert "backend" in r_m1.stdout and "frontend" in r_m1.stdout, r_m1.stdout
@@ -335,7 +357,9 @@ def test_language_profile_detection_single_and_monorepo() -> None:
         (mono2 / "apps" / "web").mkdir(parents=True)
         (mono2 / "apps" / "web" / "tsconfig.json").write_text("{}\n", encoding="utf-8")
         (mono2 / "packages" / "api").mkdir(parents=True)
-        (mono2 / "packages" / "api" / "requirements.txt").write_text("pytest\n", encoding="utf-8")
+        (mono2 / "packages" / "api" / "requirements.txt").write_text(
+            "pytest\n", encoding="utf-8"
+        )
         r_m2 = run(["--status", "--target", str(mono2 / "apps" / "web")], env=env)
         assert "Language Profile: fullstack" in r_m2.stdout, r_m2.stdout
         assert "packages/api" in r_m2.stdout and "apps/web" in r_m2.stdout, r_m2.stdout
@@ -366,11 +390,15 @@ def test_install_failure_does_not_record_adoption() -> None:
 
         fail_env = dict(env)
         old_pp = fail_env.get("PYTHONPATH", "")
-        fail_env["PYTHONPATH"] = str(root / "fake_site") + (os.pathsep + old_pp if old_pp else "")
+        fail_env["PYTHONPATH"] = str(root / "fake_site") + (
+            os.pathsep + old_pp if old_pp else ""
+        )
 
         r_fail = run(["--install", "--target", str(repo)], env=fail_env)
         assert r_fail.returncode != 0, r_fail.stdout + r_fail.stderr
-        assert not adopted.exists(), adopted.read_text(encoding="utf-8") if adopted.exists() else ""
+        assert not adopted.exists(), (
+            adopted.read_text(encoding="utf-8") if adopted.exists() else ""
+        )
 
 
 def test_git_hooks_and_eng_checks_decoupled_from_agent_state() -> None:
@@ -415,7 +443,9 @@ def test_git_hooks_and_eng_checks_decoupled_from_agent_state() -> None:
         )
 
         # 再次修改文件并提交（模拟人类改文档或格式化后提交），不得因哈希变化自锁
-        (repo / "README.md").write_text("# Demo\n\nupdated by human\n", encoding="utf-8")
+        (repo / "README.md").write_text(
+            "# Demo\n\nupdated by human\n", encoding="utf-8"
+        )
         _git(repo, "add", "README.md")
         _git(
             repo,
@@ -431,9 +461,9 @@ def test_git_hooks_and_eng_checks_decoupled_from_agent_state() -> None:
         r_all = run(["--mode", "all", "--target", str(repo)], env=env)
         assert r_all.returncode == 0, r_all.stdout + r_all.stderr
         assert "没跑过测试" not in r_all.stdout
-        assert "kb-last-green" not in (repo / "tools" / "eng_checks" / "git_rules.py").read_text(
-            encoding="utf-8"
-        )
+        assert "kb-last-green" not in (
+            repo / "tools" / "eng_checks" / "git_rules.py"
+        ).read_text(encoding="utf-8")
 
 
 def main() -> int:

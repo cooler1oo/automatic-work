@@ -57,7 +57,9 @@ def test_native_write_edit_blocks_protected_system_paths_and_extended_prefixes(
         },
         state_dir,
     )
-    assert out.get("decision") == "deny", f"Expected deny for {tool_name} -> {target_path}, got {out}"
+    assert out.get("decision") == "deny", (
+        f"Expected deny for {tool_name} -> {target_path}, got {out}"
+    )
     reason = out.get("reason") or ""
     assert "受保护" in reason or "protected" in reason.lower(), reason
 
@@ -77,7 +79,10 @@ def test_prefix_segment_boundary_does_not_false_positive_on_sibling_dirs(tmp_pat
     out_inside = run_pre(
         {
             "conversationId": str(uuid.uuid4()),
-            "toolCall": {"name": "write_file", "args": {"Path": str(protected_app / "main.py")}},
+            "toolCall": {
+                "name": "write_file",
+                "args": {"Path": str(protected_app / "main.py")},
+            },
         },
         state_dir,
         extra_env=extra_env,
@@ -94,7 +99,9 @@ def test_prefix_segment_boundary_does_not_false_positive_on_sibling_dirs(tmp_pat
             state_dir,
             extra_env=extra_env,
         )
-        assert out_safe == {"decision": "allow"}, f"Unexpected block for {safe_target}: {out_safe}"
+        assert out_safe == {"decision": "allow"}, (
+            f"Unexpected block for {safe_target}: {out_safe}"
+        )
 
 
 def test_windows_unc_extended_prefix_respects_protected_boundary(tmp_path):
@@ -152,16 +159,24 @@ def test_junction_or_symlink_to_protected_dir_is_blocked(tmp_path):
     _make_dir_link(escape_link, protected_dir)
     try:
         extra_env = {"GATE_PROTECTED_DIRS": str(protected_dir)}
-        for candidate in (escape_link / "new_escape.txt", escape_link / "nested" / "deep.py"):
+        for candidate in (
+            escape_link / "new_escape.txt",
+            escape_link / "nested" / "deep.py",
+        ):
             out = run_pre(
                 {
                     "conversationId": str(uuid.uuid4()),
-                    "toolCall": {"name": "write_file", "args": {"Path": str(candidate)}},
+                    "toolCall": {
+                        "name": "write_file",
+                        "args": {"Path": str(candidate)},
+                    },
                 },
                 state_dir,
                 extra_env=extra_env,
             )
-            assert out.get("decision") == "deny", f"Link escape not blocked for {candidate}: {out}"
+            assert out.get("decision") == "deny", (
+                f"Link escape not blocked for {candidate}: {out}"
+            )
     finally:
         if os.name == "nt":
             os.rmdir(escape_link)
@@ -178,7 +193,10 @@ def test_windows_83_short_path_to_protected_dir_is_blocked(tmp_path):
     out = run_pre(
         {
             "conversationId": str(uuid.uuid4()),
-            "toolCall": {"name": "write_file", "args": {"Path": r"C:\PROGRA~1\evil_app\run.txt"}},
+            "toolCall": {
+                "name": "write_file",
+                "args": {"Path": r"C:\PROGRA~1\evil_app\run.txt"},
+            },
         },
         state_dir,
     )

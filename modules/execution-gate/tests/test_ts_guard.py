@@ -18,7 +18,9 @@ if str(TEMPLATE_ROOT) not in sys.path:
 from eng_checks import ts_guard  # noqa: E402
 
 
-def test_track_a_detects_secrets_in_raw_strings_and_exempts_placeholders_and_tests() -> None:
+def test_track_a_detects_secrets_in_raw_strings_and_exempts_placeholders_and_tests() -> (
+    None
+):
     """轨道 A 在原始文本中检出高危密钥，豁免占位符与测试文件。"""
     src = (
         'const openai = "sk-proj-1234567890abcdefghijklmnop";\n'
@@ -60,7 +62,9 @@ def test_track_a_blocks_env_staging_and_allows_templates() -> None:
     ]
 
 
-def test_lexer_preserves_line_numbers_regex_literals_and_template_interpolations() -> None:
+def test_lexer_preserves_line_numbers_regex_literals_and_template_interpolations() -> (
+    None
+):
     """词法器剥离注释与字符串，保留行号、正则字面量（/https?:\\/\\//、/\\/\\*/）及模板插值。"""
     src = (
         "const urlRe = /https?:\\/\\//;\n"
@@ -139,7 +143,12 @@ def test_track_b_test_files_exempt_as_any_and_empty_catch_only() -> None:
         "try { run(); } catch (e) {}\n"
         "debugger;\n"
     )
-    for test_path in ("src/foo.test.ts", "src/foo.spec.js", "src/__tests__/a.ts", "tests/a.tsx"):
+    for test_path in (
+        "src/foo.test.ts",
+        "src/foo.spec.js",
+        "src/__tests__/a.ts",
+        "tests/a.tsx",
+    ):
         violations = ts_guard.check_file(test_path, src)
         rules = {v.rule for v in violations}
         assert rules == {"禁止 @ts-ignore", "残留 debugger"}, (test_path, rules)
@@ -219,7 +228,9 @@ def _git(repo: Path, *args: str) -> None:
 
 def test_cli_ts_guard_and_run_py_integration_in_temp_git_repo() -> None:
     """端到端验证 eng_checks --ts-guard、checks/run.py --mode guard 与 .pre-commit-config.yaml 接入。"""
-    pre_commit_cfg = (TEMPLATE_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+    pre_commit_cfg = (TEMPLATE_ROOT / ".pre-commit-config.yaml").read_text(
+        encoding="utf-8"
+    )
     assert "ts-universal-guard" in pre_commit_cfg
     assert "--ts-guard" in pre_commit_cfg
 
@@ -263,14 +274,23 @@ def test_cli_ts_guard_and_run_py_integration_in_temp_git_repo() -> None:
 
         # checks/run.py --mode guard 同样拦截
         r_runner_fail = subprocess.run(
-            [sys.executable, str(KIT / "checks" / "run.py"), "--mode", "guard", "--target", str(repo)],
+            [
+                sys.executable,
+                str(KIT / "checks" / "run.py"),
+                "--mode",
+                "guard",
+                "--target",
+                str(repo),
+            ],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=30,
         )
-        assert r_runner_fail.returncode == 1, r_runner_fail.stdout + r_runner_fail.stderr
+        assert r_runner_fail.returncode == 1, (
+            r_runner_fail.stdout + r_runner_fail.stderr
+        )
 
         # 修复代码并取消暂存 .env（工作区仍保留本地 .env），复跑应通过
         _git(repo, "rm", "--cached", ".env")

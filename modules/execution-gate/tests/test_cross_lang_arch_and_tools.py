@@ -45,7 +45,9 @@ def _init_git_repo(repo: Path) -> None:
         ["git", "config", "user.name", "Test Human"],
         ["git", "config", "user.email", "human@example.com"],
     ):
-        res = subprocess.run(cmd, cwd=str(repo), capture_output=True, text=True, timeout=30)
+        res = subprocess.run(
+            cmd, cwd=str(repo), capture_output=True, text=True, timeout=30
+        )
         assert res.returncode == 0, res.stdout + res.stderr
 
 
@@ -54,10 +56,14 @@ def _write_fake_bin(bin_dir: Path, name: str, exit_code: int, message: str) -> P
     bin_dir.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
         path = bin_dir / f"{name}.cmd"
-        path.write_text(f"@echo off\r\necho {message}\r\nexit /b {exit_code}\r\n", encoding="utf-8")
+        path.write_text(
+            f"@echo off\r\necho {message}\r\nexit /b {exit_code}\r\n", encoding="utf-8"
+        )
         return path
     path = bin_dir / name
-    path.write_text(f"#!/bin/sh\necho '{message}'\nexit {exit_code}\n", encoding="utf-8")
+    path.write_text(
+        f"#!/bin/sh\necho '{message}'\nexit {exit_code}\n", encoding="utf-8"
+    )
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     return path
 
@@ -67,8 +73,8 @@ def test_extract_ts_imports_ignores_fake_imports_in_strings_and_comments() -> No
     src = (
         "// import { fake1 } from '../store/db';\n"
         "/* export * from '../store/db'; require('pg'); import('mysql2'); */\n"
-        'const doc1 = "import { fake2 } from \'../store/db\'";\n'
-        "const doc2 = 'const x = require(\"pg\"); const y = import(\"mysql2\");';\n"
+        "const doc1 = \"import { fake2 } from '../store/db'\";\n"
+        'const doc2 = \'const x = require("pg"); const y = import("mysql2");\';\n'
         "const tpl = `export { a } from '../store/db' and require('sqlite3')`;\n"
         "const re = /https?:\\/\\//;\n"
         "import {\n"
@@ -96,7 +102,9 @@ def test_extract_ts_imports_ignores_fake_imports_in_strings_and_comments() -> No
     assert lines == [7, 11, 14, 15], found
 
 
-def test_shared_layer_rules_enforce_imports_write_sql_and_drivers_for_python_and_ts() -> None:
+def test_shared_layer_rules_enforce_imports_write_sql_and_drivers_for_python_and_ts() -> (
+    None
+):
     """同一份声明式 layer_rules 规则对 Python 与 TS/JS 均准确拦截跨层导入、写 SQL 与直连驱动。"""
     rules: dict[str, object] = {
         "dirs": ["."],
@@ -218,7 +226,9 @@ def test_monorepo_cli_mode_arch_enforces_cross_language_layer_rules() -> None:
         assert "不得直连数据库驱动" in res.stdout, res.stdout
 
         # 修复两处违规后重跑应通过
-        (repo / "backend" / "domain" / "svc.py").write_text("VALUE = 1\n", encoding="utf-8")
+        (repo / "backend" / "domain" / "svc.py").write_text(
+            "VALUE = 1\n", encoding="utf-8"
+        )
         (repo / "frontend" / "domain" / "view.tsx").write_text(
             "export const value = 1;\n", encoding="utf-8"
         )
@@ -232,9 +242,13 @@ def test_missing_tsc_with_tsconfig_emits_explicit_warning() -> None:
         repo = Path(td) / "mono-missing-tsc"
         _init_git_repo(repo)
         (repo / "backend").mkdir()
-        (repo / "backend" / "pyproject.toml").write_text("[project]\nname='api'\n", encoding="utf-8")
+        (repo / "backend" / "pyproject.toml").write_text(
+            "[project]\nname='api'\n", encoding="utf-8"
+        )
         (repo / "frontend").mkdir()
-        (repo / "frontend" / "package.json").write_text('{"name":"web"}\n', encoding="utf-8")
+        (repo / "frontend" / "package.json").write_text(
+            '{"name":"web"}\n', encoding="utf-8"
+        )
         (repo / "frontend" / "tsconfig.json").write_text("{}\n", encoding="utf-8")
 
         # 清空 PATH 确保不会命中本机全局 tsc
@@ -259,7 +273,9 @@ def test_adaptive_local_tools_prefer_local_node_modules_and_enforce_failures() -
         (frontend / "package.json").write_text('{"name":"web"}\n', encoding="utf-8")
         (frontend / "tsconfig.json").write_text("{}\n", encoding="utf-8")
         (frontend / "biome.json").write_text("{}\n", encoding="utf-8")
-        (frontend / "eslint.config.js").write_text("export default [];\n", encoding="utf-8")
+        (frontend / "eslint.config.js").write_text(
+            "export default [];\n", encoding="utf-8"
+        )
 
         # 构造 PATH 上的全局 tsc（应被本地 node_modules/.bin/tsc 覆盖）
         global_bin = root / "global_bin"
