@@ -16,10 +16,27 @@
 | `mattpocock-skills` | `fe3b143`（11-30） | `de544d8`（12-10） | **已安全升级至最新** | 保留全部 4 类 Antigravity 适配改造 | 已通过 stash + fast-forward + 人工解冲突升级，27 个技能完整可用 |
 | `ponytail` | `ebd8654`（11-22） | `14f133a`（12-11） | **已安全升级至最新** | 保留全部 3 类 Antigravity 适配改造 | 已 0 冲突快进升级，Windows 钩子测试 13/13 通过 |
 | `agent-skills` | `0.7.0` | `0.7.0` | 裁剪自建版 | 仅留 4 个工程专项技能 | 保留现状，无冲突 |
-| `obsidian-prism` | `1.0.8` | `1.0.8` | 独立 UI Sidecar | 无 | 纯视觉/遥测面板，不注入规则，保留现状 |
+| `obsidian-prism` | `1.0.8` | 待确认升级 | **落后**（上游 `RMvdesi/obsidian-prism` 已发布 `v1.0.9`，2026-12-09） | 保留用户配置（`install-manifest.json` 声明保护 `config.json` / `custom.css` / `wallpapers/`） | 含 Antigravity `v2.37–v2.39` 兼容、统一 `Prism Dock` 与新频道，建议升级 |
 | `user-preferences` | `1.0.0` | `1.0.0` | 个人自建 | 无 | 保留现状 |
 
-> 另有 8 个独立技能（`ai-era-ci`、`algorithmic-art`、`humanizer-zh`、`lucide-icons`、`mermaid-diagrams`、`skill-authoring`、`ui-styling`、`ui-ux-pro-max`），均为按需渐进加载，平时几乎不占上下文，无冲突。
+---
+
+## 1.5 非插件直装独立 Skills（共 10 个）核查明细
+
+覆盖 `~/.gemini/config/skills/`（8 个）与 `~/.agents/skills/`（2 个）：
+
+| Skill 名称 | 所在目录 | 上游来源 / 本机锚点 | 上游最新状态 | 是否本机改造 | 客观建议 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `ui-styling` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill@11ca2b3bdd` | **落后**：`ad81b313fe`（2026-12-07）修复 Windows 非 UTF-8 stdout 崩溃（#650） | 否 | **建议更新** |
+| `ui-ux-pro-max` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill`（无 `.source.json`） | 最新 Release `v2.15.0`（主分支持续更新） | 未标记 | 建议核对是否需同步最新版 |
+| `humanizer-zh` | `~/.gemini/config/skills/` | 无 `.source.json` | 本地版 | **是**（存在 `.skill-policy-backup` 与 `SKILL.md.bak-manual-20261129-1320`） | **严禁覆盖**，保留本地改写 |
+| `skill-authoring` | `~/.gemini/config/skills/` | `anthropics/skills@e4bb5d960d` (`base`) | 该目录最新停在 2026-04-20（仅版权头） | **是**（中文深度改写版） | 无需更新，保留本地版 |
+| `mermaid-diagrams` | `~/.gemini/config/skills/` | `softaworks/agent-toolkit@3027f20f31` | 该目录最后改动 2026-02-01（已是最新） | 否 | 无需更新 |
+| `algorithmic-art` | `~/.gemini/config/skills/` | `anthropics/skills` | 该目录最新停在 2026-04-20（仅版权头） | 否 | 无需更新 |
+| `ai-era-ci` | `~/.gemini/config/skills/` | 本地独立来源 | 无独立 GitHub 上游 | 本地自维护 | 保持现状 |
+| `lucide-icons` | `~/.gemini/config/skills/` | 本地独立来源 | 无独立 GitHub 上游 | 本地自维护 | 保持现状 |
+| `hindsight-coding-agent` | `~/.agents/skills/` | 本机 Hindsight 记忆插件配套 | 随 Hindsight 维护 | 配套技能 | 随 Hindsight 统一升级 |
+| `hindsight-coding-agent-setup` | `~/.agents/skills/` | 本机 Hindsight 记忆插件配套 | 随 Hindsight 维护 | 配套技能 | 随 Hindsight 统一升级 |
 
 ---
 
