@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "blind-mapping.schema.json",
+  "title": "Blind Comparator Unblinding Mapping (blind_mapping.json)",
+  "description": "Orchestrator-only metadata mapping blind labels A/B to real configurations AFTER Comparator finishes.",
+  "type": "object",
+  "required": [
+    "eval_id",
+    "run_number",
+    "mapping",
+    "comparator_file",
+    "blind_integrity"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "eval_id": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "run_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "mapping": {
+      "type": "object",
+      "required": [
+        "A",
+        "B"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "A": {
+          "type": "string",
+          "minLength": 1
+        },
+        "B": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "comparator_file": {
+      "type": "string",
+      "minLength": 1
+    },
+    "comparison_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{64}$",
+      "description": "Optional SHA-256 hex digest of raw comparison.json recorded immediately after Comparator finishes."
+    },
+    "blind_integrity": {
+      "type": "object",
+      "required": [
+        "mapping_withheld_from_comparator"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mapping_withheld_from_comparator": {
+          "type": "boolean"
+        },
+        "leaked_config_tokens_detected": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "comparator_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "executor_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "blinded_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unblinded_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    }
+  }
+}

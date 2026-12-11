@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grading.schema.json",
+  "title": "Grader Output (grading.json)",
+  "description": "Structured grading output from an independent Grader subagent.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "criterion_results"
+      ]
+    },
+    {
+      "required": [
+        "expectations"
+      ]
+    }
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "eval_id": {
+      "type": [
+        "integer",
+        "string"
+      ]
+    },
+    "run_number": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "configuration": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluator_model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "criterion_results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "criterion_id",
+          "status",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "criterion_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "NOT_MEASURED"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number",
+            "exclusiveMinimum": 0.0
+          },
+          "core": {
+            "type": "boolean"
+          },
+          "critical": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "expectations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "text",
+          "passed",
+          "evidence"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "criterion_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "failed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "not_measured": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "pass_rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "weighted_score": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0.0,
+          "maximum": 1.0
+        }
+      }
+    },
+    "execution_metrics": {
+      "type": "object"
+    },
+    "timing": {
+      "type": "object"
+    },
+    "claims": {
+      "type": "array"
+    },
+    "user_notes_summary": {
+      "type": "object"
+    },
+    "eval_feedback": {
+      "type": "object"
+    }
+  }
+}

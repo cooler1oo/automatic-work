@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "comparison.schema.json",
+  "title": "Blind Comparator Raw Output (comparison.json)",
+  "description": "Raw blind A/B comparison output. Must NOT contain A/B-to-configuration mapping.",
+  "type": "object",
+  "required": [
+    "winner",
+    "reasoning",
+    "rubric"
+  ],
+  "additionalProperties": true,
+  "not": {
+    "required": [
+      "mapping"
+    ]
+  },
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "winner": {
+      "type": "string",
+      "enum": [
+        "A",
+        "B",
+        "TIE"
+      ]
+    },
+    "reasoning": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rubric": {
+      "type": "object",
+      "required": [
+        "A",
+        "B"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "A": {
+          "type": "object",
+          "required": [
+            "overall_score"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "content": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "structure": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "content_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "structure_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "overall_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            }
+          }
+        },
+        "B": {
+          "type": "object",
+          "required": [
+            "overall_score"
+          ],
+          "additionalProperties": true,
+          "properties": {
+            "content": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "structure": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
+              }
+            },
+            "content_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "structure_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 5
+            },
+            "overall_score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10
+            }
+          }
+        }
+      }
+    },
+    "output_quality": {
+      "type": "object",
+      "properties": {
+        "A": {
+          "type": "object"
+        },
+        "B": {
+          "type": "object"
+        }
+      }
+    },
+    "expectation_results": {
+      "type": "object",
+      "required": [
+        "A",
+        "B"
+      ],
+      "properties": {
+        "A": {
+          "type": "object"
+        },
+        "B": {
+          "type": "object"
+        }
+      }
+    },
+    "criterion_results": {
+      "type": "object",
+      "required": [
+        "A",
+        "B"
+      ],
+      "properties": {
+        "A": {
+          "type": "array"
+        },
+        "B": {
+          "type": "array"
+        }
+      }
+    }
+  }
+}

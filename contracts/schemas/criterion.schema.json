@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "criterion.schema.json",
+  "title": "Structured Task Acceptance Criterion",
+  "description": "Canonical Experiment A task criterion with stable ID, finite positive weight, and independent core/critical flags.",
+  "type": "object",
+  "required": [
+    "id",
+    "description",
+    "weight",
+    "core",
+    "critical"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+      "description": "Stable unique criterion identifier within an eval."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "weight": {
+      "type": "number",
+      "exclusiveMinimum": 0.0,
+      "description": "Strictly positive finite task criterion weight."
+    },
+    "core": {
+      "type": "boolean",
+      "description": "True if required for 100% Core Acceptance release gate."
+    },
+    "critical": {
+      "type": "boolean",
+      "description": "True if subject to zero-regression release gate (with_skill >= baseline)."
+    },
+    "verification_method": {
+      "type": "string",
+      "enum": [
+        "objective_assertion",
+        "automated_check",
+        "artifact_inspection",
+        "transcript_evidence",
+        "rubric_guided"
+      ],
+      "default": "objective_assertion"
+    }
+  }
+}

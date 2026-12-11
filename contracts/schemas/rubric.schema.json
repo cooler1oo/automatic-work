@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rubric.schema.json",
+  "title": "Skill Optimizer Review Rubric",
+  "description": "Anchored 1-5 judging rubric for static skill description or content review.",
+  "type": "object",
+  "required": [
+    "evaluation_target",
+    "scale",
+    "dimensions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "evaluation_target": {
+      "type": "string",
+      "enum": [
+        "description",
+        "content"
+      ]
+    },
+    "scope": {
+      "type": "string"
+    },
+    "scale": {
+      "type": "object",
+      "required": [
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "reference_examples": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "judging_guidelines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "good_overall_examples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bad_overall_examples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dimensions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "weight",
+          "question",
+          "scores"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weight": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "scores": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "score",
+                "anchor",
+                "example"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "score": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "anchor": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "scoring_notes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}
