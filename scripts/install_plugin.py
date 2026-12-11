@@ -24,7 +24,10 @@ SKIP_DIR_NAMES: frozenset[str] = frozenset(
 )
 SKIP_FILE_SUFFIXES: frozenset[str] = frozenset({".pyc", ".pyo"})
 SKIP_FILE_NAMES: frozenset[str] = frozenset({".DS_Store"})
-SKIP_REL_PREFIXES: tuple[str, ...] = ("modules/execution-gate/data",)
+SKIP_REL_PREFIXES: tuple[str, ...] = (
+    "modules/execution-gate/data",
+    "modules/execution-gate/adopted.json",
+)
 
 
 def _configure_stdio() -> None:
