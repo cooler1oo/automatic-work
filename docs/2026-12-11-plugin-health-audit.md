@@ -11,8 +11,8 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `agy-dart` | `1.21.18` | `1.21.18` | 最新（2026-12-10） | 无 | 保留现状，不混装 `agy-fast`（见 [ADR-0001](adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)） |
 | `antigravity-zh-prompt` | `1.0.0` | `1.0.0` | 最新 | 无 | 保留现状 |
-| `execution-gate` | `1.5.0` | `1.5.0`（含本机编码修复） | 最新（`b78b389`） | 新增 Windows GBK `stdio` 兼容修复 | 已修复 `checks/run.py` 在 GBK 终端报 `UnicodeEncodeError` 的实坑并跑通测试 |
-| `chrome-devtools-plugin` | `1.10.1` | 保持暂不升级（待定去留） | 上游 `v1.16.0`（2026-12-09） | 仅含 6 个调试 `SKILL.md`，**无 `mcp_config.json` 且当前未挂载 `chrome-devtools` MCP** | 平时用内置 `browser` 子代理即可；若不另配 `chrome-devtools-mcp` 服务端，可保持不动或直接停用 |
+| `execution-gate` | `1.5.0` | `1.5.0`（上游 `2df2999`） | **已修复并同步至上游** | 无本机漂移 | 已修复 Windows GBK `UnicodeEncodeError` 与 `agy-dart` CLI 过滤器改写测试命令导致误拦两大实坑（72/72 测试通过） |
+| `chrome-devtools-plugin` | `1.10.1` | **已卸载** | 上游 `v1.16.0` | 仅含 6 个空壳技能无 MCP 服务端 | 已由用户在插件管理器卸载，日常改用内置 `browser` 子代理 |
 | `mattpocock-skills` | `fe3b143`（11-30） | `de544d8`（12-10） | **已安全升级至最新** | 保留全部 4 类 Antigravity 适配改造 | 已通过 stash + fast-forward + 人工解冲突升级，27 个技能完整可用 |
 | `ponytail` | `ebd8654`（11-22） | `14f133a`（12-11） | **已安全升级至最新** | 保留全部 3 类 Antigravity 适配改造 | 已 0 冲突快进升级，Windows 钩子测试 13/13 通过 |
 | `agent-skills` | `0.7.0` | `0.7.0` | 裁剪自建版 | 仅留 4 个工程专项技能 | 保留现状，无冲突 |
@@ -28,7 +28,7 @@
 | Skill 名称 | 所在目录 | 上游来源 / 本机锚点 | 上游最新状态 | 是否本机改造 | 客观建议 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ui-styling` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill@95b29e8302` | **已安全升级至最新**（含 Windows 非 UTF-8 stdout 崩溃修复 #650） | 否 | 已同步最新并更新 `.source.json` |
-| `ui-ux-pro-max` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill`（待确认升级） | 实测差 19 个内容变更 + 9 个新增文件（含 `pyside6-qss.csv`、中文检索别名与暗色模式误判修复） | 否（无独有本地文件） | **强烈建议同步最新** |
+| `ui-ux-pro-max` | `~/.gemini/config/skills/` | `nextlevelbuilder/ui-ux-pro-max-skill@95b29e8302` | **已安全升级至最新**（新增 `pyside6-qss.csv`、中文检索别名与暗色模式误判修复） | 否 | 已同步最新并补写 `.source.json` 锚点 |
 | `humanizer-zh` | `~/.gemini/config/skills/` | 无 `.source.json` | 本地版 | **是**（存在 `.skill-policy-backup` 与 `SKILL.md.bak-manual-20261129-1320`） | **严禁覆盖**，保留本地改写 |
 | `skill-authoring` | `~/.gemini/config/skills/` | `anthropics/skills@e4bb5d960d` (`base`) | 该目录最新停在 2026-04-20（仅版权头） | **是**（中文深度改写版） | 无需更新，保留本地版 |
 | `mermaid-diagrams` | `~/.gemini/config/skills/` | `softaworks/agent-toolkit@3027f20f31` | 该目录最后改动 2026-02-01（已是最新） | 否 | 无需更新 |
@@ -71,8 +71,12 @@
 
 ---
 
-## 3. 本机实坑修复：`execution-gate` Windows GBK 编码兼容
+## 3. 本机实坑修复与上游同步：`execution-gate`（提交 `2df2999`）
 
-- **问题现象**：在未设置 `PYTHONUTF8=1` 的 Windows 默认 GBK 终端中执行 `checks/run.py --status` 时，因输出 `✓`/`✗` 触发 `UnicodeEncodeError` 导致退出码 3。
-- **修复方式**：在 `execution-gate/checks/run.py` 的 `main()` 入口增加 `_configure_stdio()`，自动将 `sys.stdout` / `sys.stderr` 重配为 `utf-8`（`errors="replace"`）。
-- **验证结果**：在强制 `PYTHONIOENCODING=gbk` 且取消 `PYTHONUTF8` 的环境下运行 `--status` 退出码 `0` 且正常输出；`execution-gate` 自带 `tests/test_checks.py` 全部通过。
+1. **Windows GBK 编码兼容（`checks/run.py`）**：
+   - **现象**：未设 `PYTHONUTF8=1` 的 Windows GBK 终端执行 `--status` 输出 `✓`/`✗` 时触发 `UnicodeEncodeError`（退出码 3）。
+   - **修复**：在 `main()` 入口增加 `_configure_stdio()` 重配 `stdout`/`stderr` 为 UTF-8（`errors="replace"`），并新增回归测试 `test_status_survives_gbk_stdio`。
+2. **`agy-dart` CLI 过滤器改写联动误拦（`scripts/gate_core.py`）**：
+   - **现象**：普通终端执行 `pytest` 时，`agy-dart` 的 `PreToolUse` 会将其改写为 `node ".../agy-dart/hooks/cli-filter.mjs" --rule pytest --b64 b:...`，导致 `execution-gate` 的 `PostToolUse` 识别不到测试命令而误触发 Stop 拦截。
+   - **修复**：新增 `_unwrap_agy_dart_cli_filter()`，仅解码 `--b64` 载荷中的真实命令并递归交回 `verify_tier()` 判定（不盲信 `--rule`，伪造载荷仍被拦截），并新增正反双向回归测试 `test_agy_dart_cli_filter_rewritten_command_verification`。
+3. **验证与同步**：`ruff check .` 通过，全量 `pytest -q` **72 passed**；已推送至 `cooler1oo/antigravity-execution-gate`（`2df2999`）并同步覆盖至本机插件目录。
