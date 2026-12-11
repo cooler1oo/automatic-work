@@ -108,6 +108,9 @@ DENY_REASON = {
     "R7-ENC": "禁止提交无法解码的 PowerShell 编码命令：载荷不可判定即拦截。",
     "PROTECTED_PATH": "禁止向受保护的系统目录或客户端安装目录写入/修改文件。",
     "INV": "改代码前必须先调查目标文件/目录。",
+    "CIRCUIT_OPEN": "同一验证命令已连续失败 2 次触发熔断（CIRCUIT_OPEN），禁止盲目继续改代码；请先实证检验底层前提。",
+    "SKILL_RELEASE_GATE": "技能发布质量门禁未通过（Fail-Closed），禁止持久化发布。",
+    "PROTECT_MAIN": "当前处于受保护主分支（main/master），禁止直接修改代码文件（纯文档改动豁免）。",
 }
 
 
@@ -217,6 +220,16 @@ def default_state(kind):
         return {"code": [], "front": [], "files": [], "edit_seq": 0, "at": time.time()}
     if kind == "need_verify":
         return {"files": [], "at": time.time()}
+    if kind == "circuit_breaker":
+        return {
+            "state": "CLOSED",
+            "counts": {},
+            "open_fingerprint": "",
+            "open_cmd": "",
+            "last_fingerprint": "",
+            "opened_at": 0.0,
+            "at": time.time(),
+        }
     return {}
 
 
@@ -841,6 +854,391 @@ def verify_tier(cmd):
 
 def test_cmd(cmd):
     return bool(verify_tier(cmd))
+
+
+def verify_command_fingerprint(cmd):
+    """Normalize a verification command into (fingerprint, normalized_cmd)."""
+    norm_segs = []
+    for seg in _verifiable_segments(cmd):
+        if not _segment_verify_tier(seg):
+            continue
+        toks = tokens(strip_env_assign(seg))
+        if not toks:
+            continue
+        norm_toks = [t.replace("\\", "/").strip().lower() for t in toks if t.strip()]
+        if norm_toks:
+            norm_segs.append(" ".join(norm_toks))
+    if not norm_segs:
+        return "", ""
+    norm_cmd = " && ".join(norm_segs)
+    fp = hashlib.sha256(norm_cmd.encode("utf-8")).hexdigest()[:16]
+    return fp, norm_cmd
+
+
+def _parse_bool_env(name):
+    raw = os.environ.get(name)
+    if raw is None:
+        return None
+    val = raw.strip().lower()
+    if val in ("1", "true", "yes", "on"):
+        return True
+    if val in ("0", "false", "no", "off"):
+        return False
+    return None
+
+
+def reset_circuit(sid, via="command", reason=""):
+    """Reset consecutive failure counts and close circuit breaker with audit trail."""
+    prev = load(sid, "circuit_breaker")
+    prev_state = str(prev.get("state") or "CLOSED")
+    prev_fp = str(prev.get("open_fingerprint") or prev.get("last_fingerprint") or "")
+    prev_cmd = str(prev.get("open_cmd") or "")
+    counts = prev.get("counts") if isinstance(prev.get("counts"), dict) else {}
+    prev_failures = int(counts.get(prev_fp, 0)) if prev_fp else 0
+
+    save(sid, "circuit_breaker", default_state("circuit_breaker"))
+    entry = {
+        "ts": now_iso(),
+        "sid": sid,
+        "via": via,
+        "reason": str(reason or "")[:200],
+        "prev_state": prev_state,
+        "prev_fingerprint": prev_fp,
+        "prev_cmd": prev_cmd[:200],
+        "prev_failures": prev_failures,
+    }
+    audit = load(sid, "circuit_reset_audit")
+    records = list(audit.get("records") or []) if isinstance(audit, dict) else []
+    records.append(entry)
+    save(sid, "circuit_reset_audit", {"sid": sid, "records": records[-MAX_LIST:]})
+    log(
+        "circuit-reset",
+        sid=sid,
+        via=via,
+        reason=entry["reason"],
+        prev_state=prev_state,
+        prev_fingerprint=prev_fp,
+        prev_failures=prev_failures,
+    )
+    return {"reset": True, "session_id": sid, "audit": entry}
+
+
+def update_circuit_breaker(sid, cmd, passed):
+    """Update per-fingerprint consecutive failure count; return high-priority alert on CIRCUIT_OPEN."""
+    fp, norm_cmd = verify_command_fingerprint(cmd)
+    if not fp:
+        return None
+    cb = load(sid, "circuit_breaker")
+    if not isinstance(cb.get("counts"), dict):
+        cb["counts"] = {}
+    counts = cb["counts"]
+    if passed:
+        counts[fp] = 0
+        cb["last_fingerprint"] = fp
+        if cb.get("state") == "CIRCUIT_OPEN" and cb.get("open_fingerprint") == fp:
+            cb["state"] = "CLOSED"
+            cb["open_fingerprint"] = ""
+            cb["open_cmd"] = ""
+            log("circuit-closed", sid=sid, fingerprint=fp, reason="verify_passed")
+        cb["at"] = time.time()
+        save(sid, "circuit_breaker", cb)
+        return None
+
+    count = int(counts.get(fp, 0)) + 1
+    counts[fp] = count
+    cb["last_fingerprint"] = fp
+    cb["at"] = time.time()
+    if count >= 2:
+        cb["state"] = "CIRCUIT_OPEN"
+        cb["open_fingerprint"] = fp
+        cb["open_cmd"] = norm_cmd
+        cb["opened_at"] = time.time()
+        save(sid, "circuit_breaker", cb)
+        log(
+            "circuit-open",
+            sid=sid,
+            fingerprint=fp,
+            cmd=norm_cmd[:200],
+            failures=count,
+        )
+        msg = (
+            "[CIRCUIT_OPEN] 验证命令连续失败 %d 次（%s），已触发硬熔断："
+            "解除前禁止继续修改代码文件。请先使用只读诊断命令实证检验底层前提，"
+            "或切换验证目标 / 显式重置（GATE_CIRCUIT_RESET=1 或 reset-circuit）。"
+            % (count, norm_cmd[:160])
+        )
+        return {
+            "circuitState": "CIRCUIT_OPEN",
+            "rule": "CIRCUIT_OPEN",
+            "fingerprint": fp,
+            "failures": count,
+            "command": norm_cmd[:200],
+            "systemMessage": msg,
+        }
+    save(sid, "circuit_breaker", cb)
+    return None
+
+
+def circuit_blocks_edit(sid):
+    """Return (cmd, failures) if circuit breaker blocks code edits; handle explicit env reset."""
+    if _parse_bool_env("GATE_CIRCUIT_RESET") is True:
+        reset_circuit(sid, via="env", reason="GATE_CIRCUIT_RESET")
+        return None
+    cb = load(sid, "circuit_breaker")
+    if cb.get("state") != "CIRCUIT_OPEN":
+        return None
+    open_fp = str(cb.get("open_fingerprint") or "")
+    last_fp = str(cb.get("last_fingerprint") or "")
+    if not open_fp or last_fp != open_fp:
+        return None
+    counts = cb.get("counts") if isinstance(cb.get("counts"), dict) else {}
+    failures = int(counts.get(open_fp, 2))
+    return (str(cb.get("open_cmd") or open_fp), failures)
+
+
+SKILL_PUBLISH_SCRIPTS = {"install_plugin.py", "package_skill.py"}
+
+
+def is_skill_publish_command(cmd):
+    """Detect skill release/persistence CLI invocations (including nested shells)."""
+    if not cmd or pure_readonly(cmd):
+        return False
+    queue = [cmd]
+    seen = set()
+    for _ in range(MAX_LAYERS):
+        if not queue:
+            return False
+        text = queue.pop(0)
+        key = re.sub(r"\s+", " ", text.strip().lower())
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        for segment in split_segments(text):
+            stripped = strip_env_assign(segment)
+            if not stripped:
+                continue
+            toks = tokens(stripped)
+            bases = [basename(t) for t in toks]
+            lower_toks = [t.lower() for t in toks]
+            if "install_plugin.py" in bases and "--install" in lower_toks:
+                return True
+            if "package_skill.py" in bases and (
+                "--publish" in lower_toks or "--install" in lower_toks
+            ):
+                return True
+            inner = nested_payload(stripped, toks)
+            if inner and inner != ENC_DECODE_FAIL:
+                queue.append(inner)
+    return False
+
+
+def skill_publish_dirs():
+    """Return normalized protected skill publication target directories."""
+    candidates = []
+    home = os.path.expanduser("~")
+    if home and home != "~":
+        candidates.append(os.path.join(home, ".gemini", "config", "skills"))
+        candidates.append(os.path.join(home, ".gemini", "config", "plugins"))
+    extra = os.environ.get("GATE_SKILL_PUBLISH_DIRS", "").strip()
+    if extra:
+        for item in extra.split(os.pathsep):
+            if item.strip():
+                candidates.append(item.strip())
+    result = []
+    seen = set()
+    for raw in candidates:
+        norm = normalize_guard_path(raw)
+        if norm and norm != "/" and norm not in seen:
+            seen.add(norm)
+            result.append(norm)
+    return result
+
+
+def is_skill_publish_path(path, cwd=""):
+    norm = normalize_guard_path(path, cwd=cwd)
+    if not norm:
+        return False
+    for prefix in skill_publish_dirs():
+        if is_path_within(norm, prefix):
+            return True
+    return False
+
+
+def _locate_skill_quality_report(cwd=""):
+    env_path = os.environ.get("GATE_SKILL_QUALITY_REPORT", "").strip()
+    if env_path:
+        return _resolve_fs_path(env_path, cwd=cwd)
+    base = _resolve_fs_path(cwd) if cwd else os.getcwd()
+    candidates = [
+        os.path.join(base, "quality_gates_report.json"),
+        os.path.join(
+            base, ".scratch", "skill-engineering", "quality_gates_report.json"
+        ),
+        os.path.join(base, "reports", "quality_gates_report.json"),
+    ]
+    for cand in candidates:
+        if os.path.isfile(cand):
+            return cand
+    return candidates[0]
+
+
+def validate_skill_quality_report(cwd=""):
+    """Fail-Closed validation of quality_gates_report.json for skill release persistence."""
+    report_path = _locate_skill_quality_report(cwd=cwd)
+    if not report_path or not os.path.isfile(report_path):
+        return (
+            False,
+            "技能发布拦截：质量门禁报告不存在（%s）。请先运行质量门禁评估并通过全部闸门。（规则 SKILL_RELEASE_GATE）"
+            % (report_path or "quality_gates_report.json"),
+        )
+    try:
+        with open(report_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        return (
+            False,
+            "技能发布拦截：质量门禁报告 JSON 非法或无法读取（%s: %s）。（规则 SKILL_RELEASE_GATE）"
+            % (report_path, str(exc)[:120]),
+        )
+    if not isinstance(data, dict):
+        return (
+            False,
+            "技能发布拦截：质量门禁报告 JSON 顶层必须是对象（%s）。（规则 SKILL_RELEASE_GATE）"
+            % report_path,
+        )
+
+    required = (
+        "policy_source",
+        "status",
+        "can_persist",
+        "gates",
+        "failed_gates",
+        "blocked_reasons",
+    )
+    missing = [k for k in required if k not in data]
+    if missing:
+        return (
+            False,
+            "技能发布拦截：质量门禁报告缺少必填字段 %s（%s）。（规则 SKILL_RELEASE_GATE）"
+            % (", ".join(missing), report_path),
+        )
+
+    if (
+        not isinstance(data.get("policy_source"), str)
+        or not data["policy_source"].strip()
+    ):
+        return (
+            False,
+            "技能发布拦截：质量门禁报告 policy_source 非法（%s）。（规则 SKILL_RELEASE_GATE）"
+            % report_path,
+        )
+    gates = data.get("gates")
+    raw_failed = data.get("failed_gates")
+    raw_blocked = data.get("blocked_reasons")
+    if (
+        not isinstance(gates, dict)
+        or not isinstance(raw_failed, list)
+        or not isinstance(raw_blocked, list)
+    ):
+        return (
+            False,
+            "技能发布拦截：质量门禁报告 gates/failed_gates/blocked_reasons 字段类型非法（%s）。（规则 SKILL_RELEASE_GATE）"
+            % report_path,
+        )
+
+    failed_gates = []
+    for item in raw_failed:
+        s = str(item).strip()
+        if s and s not in failed_gates:
+            failed_gates.append(s)
+    for gname, gval in gates.items():
+        if isinstance(gval, dict) and (
+            gval.get("passed") is False
+            or str(gval.get("status") or "").upper() in ("FAIL", "BLOCKED")
+        ):
+            gkey = str(gname).strip()
+            if gkey and gkey not in failed_gates:
+                failed_gates.append(gkey)
+    blocked_reasons = [str(x).strip() for x in raw_blocked if str(x).strip()]
+
+    status = data.get("status")
+    can_persist = data.get("can_persist")
+    if status != "PASS" or can_persist is not True or failed_gates or blocked_reasons:
+        parts = [
+            "status=%r" % (status,),
+            "can_persist=%r" % (can_persist,),
+        ]
+        if failed_gates:
+            parts.append("failed_gates=[%s]" % ", ".join(failed_gates))
+        if blocked_reasons:
+            parts.append("blocked_reasons=[%s]" % ", ".join(blocked_reasons))
+        return (
+            False,
+            "技能发布拦截：质量门禁未通过（%s；报告：%s）。（规则 SKILL_RELEASE_GATE）"
+            % ("; ".join(parts), report_path),
+        )
+    return True, ""
+
+
+def is_main_protection_enabled(cwd="", target_path=""):
+    """Check whether optional main/master branch code protection is enabled."""
+    env_flag = _parse_bool_env("GATE_PROTECT_MAIN")
+    if env_flag is not None:
+        return env_flag
+    start = ""
+    if target_path:
+        parent = os.path.dirname(target_path)
+        start = parent if os.path.exists(parent) else cwd
+    else:
+        start = cwd
+    git_root = _find_git_root(start)
+    if not git_root:
+        return False
+    cfg_path = os.path.join(git_root, ".gate-config.json")
+    if not os.path.isfile(cfg_path):
+        return False
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        return isinstance(cfg, dict) and cfg.get("protect_main") is True
+    except (OSError, ValueError):
+        log("gate-config-corrupt", path=cfg_path)
+        return False
+
+
+def current_git_branch(start):
+    """Read current git branch name from .git/HEAD without spawning git subprocesses."""
+    git_root = _find_git_root(start)
+    if not git_root:
+        return ""
+    dot_git = os.path.join(git_root, ".git")
+    head_file = ""
+    if os.path.isdir(dot_git):
+        head_file = os.path.join(dot_git, "HEAD")
+    elif os.path.isfile(dot_git):
+        try:
+            with open(dot_git, "r", encoding="utf-8", errors="ignore") as fh:
+                first_line = fh.readline().strip()
+            m = re.match(r"^gitdir:\s*(.+)$", first_line, re.IGNORECASE)
+            if m:
+                gitdir = m.group(1).strip()
+                if not os.path.isabs(gitdir):
+                    gitdir = os.path.normpath(os.path.join(git_root, gitdir))
+                head_file = os.path.join(gitdir, "HEAD")
+        except OSError:
+            return ""
+    if not head_file or not os.path.isfile(head_file):
+        return ""
+    try:
+        with open(head_file, "r", encoding="utf-8", errors="ignore") as fh:
+            line = fh.readline().strip()
+    except OSError:
+        return ""
+    if line.lower().startswith("ref:"):
+        ref = line.split(":", 1)[1].strip()
+        if ref.startswith("refs/heads/"):
+            return ref[len("refs/heads/") :]
+    return ""
 
 
 _TEST_DIR_NAMES = {"tests", "test", "__tests__", "spec"}
@@ -1540,6 +1938,12 @@ def cmd_pre(inp):
                 tool=tool,
                 rule=rule,
             )
+        if is_skill_publish_command(cmd):
+            ok_rel, rel_reason = validate_skill_quality_report(
+                cwd=str(inp.get("cwd") or "")
+            )
+            if not ok_rel:
+                deny(rel_reason, sid=sid, tool=tool, rule="SKILL_RELEASE_GATE")
 
     if tool in ("Edit", "Write", "MultiEdit"):
         cwd = str(inp.get("cwd") or "")
@@ -1554,6 +1958,43 @@ def cmd_pre(inp):
                     tool=tool,
                     rule="PROTECTED_PATH",
                 )
+            if is_skill_publish_path(target, cwd=cwd):
+                ok_rel, rel_reason = validate_skill_quality_report(cwd=cwd)
+                if not ok_rel:
+                    deny(rel_reason, sid=sid, tool=tool, rule="SKILL_RELEASE_GATE")
+
+        has_code_target = False
+        for target in raw_paths:
+            fs_path = _resolve_fs_path(target, cwd=cwd)
+            if is_code(fs_path) or is_front(fs_path):
+                has_code_target = True
+                if is_main_protection_enabled(cwd=cwd, target_path=fs_path):
+                    parent = os.path.dirname(fs_path)
+                    branch = current_git_branch(
+                        parent if os.path.exists(parent) else cwd
+                    )
+                    if branch in ("main", "master"):
+                        deny(
+                            "当前处于受保护分支 %s，禁止直接修改代码文件：%s。请切换至特性分支后再修改（纯文档改动豁免）。（规则 PROTECT_MAIN）"
+                            % (branch, normalize_guard_path(target, cwd=cwd) or target),
+                            sid=sid,
+                            tool=tool,
+                            rule="PROTECT_MAIN",
+                        )
+
+        if has_code_target:
+            cb_block = circuit_blocks_edit(sid)
+            if cb_block is not None:
+                open_cmd, failures = cb_block
+                deny(
+                    "验证命令「%s」已连续失败 %d 次触发熔断（CIRCUIT_OPEN），禁止继续修改代码文件。"
+                    "请先使用只读诊断命令实证检验底层前提，或切换验证目标 / 显式重置（GATE_CIRCUIT_RESET=1 或 reset-circuit）。（规则 CIRCUIT_OPEN）"
+                    % (open_cmd[:160], failures),
+                    sid=sid,
+                    tool=tool,
+                    rule="CIRCUIT_OPEN",
+                )
+
         inv = load(sid, "investigated")
         pending = load(sid, "pending_edits")
         pending_changed = False
@@ -1609,6 +2050,14 @@ def cmd_post(inp, ok):
         drop_pending(sid, tool, ti, cwd=cwd)
         if affects:
             clear_verification(sid)
+        if tool in ("Bash", "PowerShell"):
+            cmd = str(ti.get("command") or "")
+            if cmd and verify_tier(cmd):
+                alert = update_circuit_breaker(sid, cmd, passed=False)
+                if alert:
+                    sys.stderr.write(alert["systemMessage"] + "\n")
+                    sys.stderr.flush()
+                    write_json(alert, ascii_only=False)
         return
     log("post", decision="success", tool=tool, sid=sid, exit_code=exit_code(resp))
     if tool == "Read":
@@ -1656,6 +2105,7 @@ def cmd_post(inp, ok):
             if tier == "test" and response_has_zero_tests(resp):
                 log("post-zero-tests", tool=tool, sid=sid, cmd=cmd[:200])
             else:
+                update_circuit_breaker(sid, cmd, passed=True)
                 prev = load(sid, "ran-check")
                 prev_fresh = int(prev.get("verify_seq", edit_seq + 1)) > edit_seq
                 if not (
@@ -1959,6 +2409,10 @@ def main(argv):
             raise
         except Exception:  # noqa: BLE001  # fail-open stop gate
             log("stop-error", logname="stop-gate.log", decision="pass")
+    elif sub == "reset-circuit":
+        sid = inp.get("session_id") or inp.get("session") or "nosession"
+        reason = str(inp.get("reason") or "")
+        write_json(reset_circuit(sid, via="command", reason=reason), ascii_only=False)
     else:
         return 0
     return 0
