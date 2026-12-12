@@ -2,7 +2,7 @@
 
 > **项目英文名**：Harness Knowledge & Governance Initiative  
 > **目标仓库**：`cooler1oo/automatic-work`  
-> **核验基线**：分支 `feat/harness-knowledge-governance`（待 PR 合入 `main`）  
+> **核验基线**：主分支 `main`（PR #1 已于提交 `75867db` 正式合并，双层门禁与分支保护均已实证生效）  
 > **报告原则**：所有结论严格基于真实文件、真实运行命令输出与 GitHub API 查询证据；明确区分「已实现」「已验证」「受限/待确认」。
 
 ---
@@ -82,16 +82,11 @@
 
 ---
 
-## 五、已知问题、客观限制与待使用者拍板事项（必须如实标注）
+## 五、最终落地状态与客观验证边界
 
-当前项目处于 **「主体已实现并验证，待用户拍板执行 3 项线上/本机高权限落地动作」** 状态（按验收纪律，在 GitHub `main` 分支保护实际生效并完成合并前，不宣称远程分支保护已生效）：
+原定 3 项高权限收口动作均已获用户拍板并实证生效：
 
-1. **待拍板项 1：为 GitHub `main` 分支启用 Branch Protection（Required Status Checks）**
-   - 初始 API 实查：`gh api repos/cooler1oo/automatic-work/branches/main/protection` 返回 `404 Branch not protected`，`rulesets` 为 `[]`。
-   - 需要你批准后，通过 GitHub API 为 `main` 分支开启保护，将 `docs-governance` 与 `fast` 设为强制必需检查（Required Status Checks），并立刻复查 API 留存生效证据。
-2. **待拍板项 2：将特性分支 `feat/harness-knowledge-governance` 的 PR 合并入 `main`**
-   - 严格遵守安全边界：不擅自合并代码到 `main`。待你在 PR 上看到云端 `docs-governance` 与 `fast` 均为绿灯后，由你批准合并。
-3. **待拍板项 3：将更新后的 `gate_core.py` 零漂移同步至本机 `~/.gemini/config/plugins/eng-flow/`**
-   - 本次返工已修复 `SKILL_RELEASE_GATE` 误拦非技能代码同步的问题（经 SHA-256 校验技能资产零漂移即放行单段 `install_plugin.py --install`）；因同步操作会改写本机全局插件目录，按权限边界保留给你拍板确认后再执行 `python scripts/install_plugin.py --install --verify`（首次同步需注意：当前本机已装载的旧版 `gate_core.py` 尚未包含新逻辑，由你在本地终端或批准后完成这一次同步，后续非技能代码同步即可直接放行）。
-4. **验证边界诚实声明**：
-   - 核心脚本、双层文档治理引擎、Stop 钩子端到端及原有回归测试均为 `runtime-verified`；46 个 `SKILL.md` 及部分全局/外部 MCP 组件为 `static-verified`（逐一核对了真实源码、frontmatter 与配置，未逐一触发 46 次独立大模型会话），均已在资产表中明确标注。
+1. **PR #1 已正式合入 `main`**：合并提交 `75867db`，仓库主分支已完整承载知识基准与双层门禁。
+2. **GitHub `main` 分支保护已真实生效**：经 `gh api repos/cooler1oo/automatic-work/branches/main/protection` 复验，`required_status_checks.contexts = ["docs-governance", "fast"]`、`strict = true`、`enforce_admins = true`、`allow_force_pushes = false`。
+3. **本机插件目录已完成零漂移同步**：经 `python scripts/install_plugin.py --verify` 复验，`[VERIFY OK] 144 files match SHA-256 exactly.`。
+4. **验证边界诚实声明**：核心脚本、双层文档治理引擎、Stop 钩子端到端及原有回归测试均为 `runtime-verified`；46 个 `SKILL.md` 及部分全局/外部 MCP 组件为 `static-verified`（逐一核对了真实源码、frontmatter 与配置，未逐一触发 46 次独立大模型会话），均已在资产表中明确标注。

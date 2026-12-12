@@ -20,7 +20,7 @@
   4. **主分支保护（`PROTECT_MAIN`）**：当前处于 `main`/`master` 分支时禁止直接修改代码文件（纯文档改动豁免）。
   5. **2 次连续失败熔断（`CIRCUIT_OPEN`）**：同一验证命令连续失败 2 次后禁止盲目继续改代码，强制停下检验底层前提（可通过 `agate.py reset-circuit` 重置）。
   6. **技能发布门禁（`SKILL_RELEASE_GATE`）**：当检测到技能资产（`modules/*/skills/**`）存在新增、删除或字节级漂移、首次安装到空插件目录、复合命令/参数歧义或运行 `package_skill.py` 时，质量门禁未通过即 Fail-Closed 拦截；若单段 `install_plugin.py --install` 经 SHA-256 核验技能资产零漂移（纯非技能代码同步），则精准放行。
-  7. **改完必验状态机（`Stop` 拦截）**：改了代码必须跑真实测试（项目有测试集时仅跑 lint 不算通过）；改了前端需经浏览器验证。
+  7. **改完必验状态机（`Stop` 拦截）**：改了代码必须跑真实测试（项目有测试集时仅跑 lint 不算通过）；改了前端代码（后缀为 `.html/.css/.jsx/.tsx/.vue` 等，或位于前端目录下的源码文件，排除 `.md` 等纯文档）需经浏览器验证。
   8. **项目规则完整性检查（`Stop` 拦截）**：已签字仓库若删除了 `project-checks` 规则会被拦。
   9. **【新增】第一层文档同步验收闸门（`DOCS_GOVERNANCE`，`Stop` 拦截）**：在配置了 `docs/harness/registry.json` 与 `scripts/docs_governance.py` 的仓库中，如果工作区存在未同步文档的工作流改动、失效链接、未归类文件或敏感信息泄露，`Stop` 钩子直接 `sys.exit(2)` 强拦截，不允许 Agent 正常结束任务（即使二次 Stop 释放了普通未验证提醒，文档同步门禁依然不可跳过）！
 - **限制与维护**：`agate.py` 对自身内部异常保持 `fail-open`（防止脚本损坏导致整个对话死锁），但对业务规则判定（尤其是 `DOCS_GOVERNANCE`、`R7-ENC`、`SKILL_RELEASE_GATE`）严格 `fail-closed`。修改后必须运行 `python scripts/install_plugin.py --install --verify` 同步到本机 `~/.gemini/config/plugins/eng-flow/`。
