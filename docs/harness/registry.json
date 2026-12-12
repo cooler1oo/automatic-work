@@ -277,6 +277,7 @@
     "pyproject.toml",
     "upstream-manifest.json",
     "modules/execution-gate/data/",
+    "modules/execution-gate/adopted.json",
     "modules/execution-gate/docs/",
     "modules/execution-gate/README.md",
     "modules/execution-gate/LICENSE",
