@@ -249,12 +249,13 @@ def check_consistency(repo_root: Path) -> list[GovernanceIssue]:
                 if not target_file:
                     continue
                 resolved = (md_file.parent / target_file).resolve()
-                if not resolved.exists():
+                repo_resolved = repo_root.resolve()
+                if not resolved.is_relative_to(repo_resolved) or not resolved.exists():
                     issues.append(
                         GovernanceIssue(
                             "BROKEN_LINK",
                             rel_md,
-                            f"失效链接: {target}（目标不存在）",
+                            f"失效链接: {target}（目标不存在或越出仓库边界）",
                         )
                     )
 
@@ -264,7 +265,7 @@ def check_consistency(repo_root: Path) -> list[GovernanceIssue]:
 def _git_lines(repo_root: Path, *args: str) -> tuple[list[str] | None, str | None]:
     try:
         proc = subprocess.run(
-            ["git", *args],
+            ["git", "-c", "core.quotePath=false", *args],
             cwd=str(repo_root),
             capture_output=True,
             text=True,
@@ -279,7 +280,11 @@ def _git_lines(repo_root: Path, *args: str) -> tuple[list[str] | None, str | Non
             None,
             f"git {' '.join(args)} 失败(code={proc.returncode}): {proc.stderr.strip()}",
         )
-    lines = [_norm_posix(ln.strip()) for ln in proc.stdout.splitlines() if ln.strip()]
+    lines = [
+        _norm_posix(ln.strip().strip('"'))
+        for ln in proc.stdout.splitlines()
+        if ln.strip()
+    ]
     return lines, None
 
 
@@ -290,13 +295,22 @@ def collect_changed_files(
     if mode == "pr":
         if not base_ref:
             return None, "pr 模式必须提供 --base 参数（例如 origin/main）"
-        return _git_lines(repo_root, "diff", "--name-only", f"{base_ref}...HEAD")
+        return _git_lines(
+            repo_root, "diff", "--no-renames", "--name-only", f"{base_ref}...HEAD"
+        )
     if mode == "staged":
-        return _git_lines(repo_root, "diff", "--cached", "--name-only")
+        return _git_lines(repo_root, "diff", "--no-renames", "--cached", "--name-only")
     if mode == "working-tree":
         try:
             proc = subprocess.run(
-                ["git", "status", "--porcelain", "-uall"],
+                [
+                    "git",
+                    "-c",
+                    "core.quotePath=false",
+                    "status",
+                    "--porcelain",
+                    "-uall",
+                ],
                 cwd=str(repo_root),
                 capture_output=True,
                 text=True,
@@ -317,10 +331,14 @@ def collect_changed_files(
                 continue
             path_part = raw[3:].strip()
             if " -> " in path_part:
-                path_part = path_part.split(" -> ", 1)[1].strip()
-            path_part = path_part.strip('"')
-            if path_part:
-                files.append(_norm_posix(path_part))
+                old_p, new_p = path_part.split(" -> ", 1)
+                for candidate in (old_p.strip().strip('"'), new_p.strip().strip('"')):
+                    if candidate:
+                        files.append(_norm_posix(candidate))
+            else:
+                cleaned = path_part.strip('"')
+                if cleaned:
+                    files.append(_norm_posix(cleaned))
         return sorted(set(files)), None
     return None, f"不支持的模式: {mode}"
 
@@ -349,6 +367,7 @@ def _find_active_waiver(
         "compensation_ticket",
         "expires_at",
     )
+    active: dict[str, Any] | None = None
     for w in waivers:
         if not isinstance(w, dict):
             issues.append(
@@ -398,8 +417,9 @@ def _find_active_waiver(
                 )
             )
             continue
-        return w, []
-    return None, issues
+        if active is None:
+            active = w
+    return active, issues
 
 
 def _validate_internal_declaration(
@@ -492,12 +512,14 @@ def check_diff(
     if not matched_rules:
         return issues, meta
 
-    # 校验是否已同步文档（增量更新：命中规则对应的 required_docs 至少有一份更新 + CHANGELOG 更新）
+    # 校验是否已同步文档（增量更新：命中规则对应的 required_docs 至少有一份 .md 目标文档更新 + CHANGELOG 更新）
     missing_doc_entries: list[tuple[str, dict[str, Any]]] = []
     changelog_updated = CHANGELOG_REL in changed_set
     for f, rule in matched_rules:
         req_docs = [_norm_posix(d) for d in (rule.get("required_docs") or [])]
-        doc_updated = any(d in changed_set for d in req_docs)
+        md_req_docs = [d for d in req_docs if d != REGISTRY_REL]
+        check_targets = md_req_docs if md_req_docs else req_docs
+        doc_updated = any(d in changed_set for d in check_targets)
         if not doc_updated or not changelog_updated:
             missing_doc_entries.append((f, rule))
 
@@ -505,6 +527,7 @@ def check_diff(
         return issues, meta
 
     # 若未更新文档，先检查是否存在合法的纯内部变更声明（仅当所有缺失项均允许内部豁免）
+    internal_fail_reason = ""
     all_allow_internal = all(
         bool(rule.get("allow_internal_waiver")) for _, rule in missing_doc_entries
     )
@@ -515,18 +538,31 @@ def check_diff(
         if ok_internal:
             meta["internal_only_accepted"] = True
             return issues, meta
+        internal_fail_reason = internal_msg
 
-    # 检查是否存在经用户明确批准且未过期的受控紧急例外
+    # 检查是否存在经用户明确批准且未过期的受控紧急例外，且必须覆盖所有缺失规则的文档且无过期/非法记录
     active_waiver, waiver_issues = _find_active_waiver(repo_root)
-    if active_waiver is not None:
-        meta["waiver_used"] = {
-            "id": active_waiver["id"],
-            "user_approval_ref": active_waiver["user_approval_ref"],
-            "compensation_ticket": active_waiver["compensation_ticket"],
-            "expires_at": active_waiver["expires_at"],
-        }
-        return issues, meta
     issues.extend(waiver_issues)
+    if active_waiver is not None and not waiver_issues:
+        deferred_set = {
+            _norm_posix(str(d)) for d in (active_waiver.get("deferred_docs") or [])
+        }
+        uncovered_entries: list[tuple[str, dict[str, Any]]] = []
+        for f, rule in missing_doc_entries:
+            req_docs = [_norm_posix(d) for d in (rule.get("required_docs") or [])]
+            md_req_docs = [d for d in req_docs if d != REGISTRY_REL]
+            check_targets = md_req_docs if md_req_docs else req_docs
+            if not any(d in deferred_set for d in check_targets):
+                uncovered_entries.append((f, rule))
+        if not uncovered_entries:
+            meta["waiver_used"] = {
+                "id": active_waiver["id"],
+                "user_approval_ref": active_waiver["user_approval_ref"],
+                "compensation_ticket": active_waiver["compensation_ticket"],
+                "expires_at": active_waiver["expires_at"],
+            }
+            return issues, meta
+        missing_doc_entries = uncovered_entries
 
     # 精准报告每一项缺失的增量更新目标
     for f, rule in missing_doc_entries:
@@ -534,6 +570,11 @@ def check_diff(
         allow_int = bool(rule.get("allow_internal_waiver"))
         hint = f"请增量更新 {', '.join(req_docs)} 中受影响章节及 {CHANGELOG_REL}" + (
             f"；若确属纯内部重构，请在 {IMPACT_DECL_REL} 提供充分依据"
+            + (
+                f"（当前校验未通过：{internal_fail_reason}）"
+                if internal_fail_reason
+                else ""
+            )
             if allow_int
             else "（面向用户组件变更不允许纯内部豁免）"
         )

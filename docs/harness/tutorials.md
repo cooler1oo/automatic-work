@@ -47,7 +47,9 @@ python scripts/install_plugin.py --install --verify
 [INSTALL] synced 144 files (copied=..., unchanged=..., removed=0) -> ...\eng-flow
 [VERIFY OK] 144 files match SHA-256 exactly.
 ```
-> **提示**：如果你只改了 `docs/` 下的手册，不需要运行同步脚本，因为 `install_plugin.py` 只同步运行时插件资产（`plugin.json`、`hooks.json`、`contracts/`、`modules/`、`workflows/`）。
+> **提示**：
+> - 如果你只改了 `docs/` 下的手册，不需要运行同步脚本，因为 `install_plugin.py` 只同步运行时插件资产（`plugin.json`、`hooks.json`、`contracts/`、`modules/`、`workflows/`）。
+> - **门禁边界**：如果本次**只改了非技能资产**（如 `gate_core.py`、`hooks.json`、`workflows/`），`execution-gate` 校验到技能资产字节级零漂移会自动放行单段 `python scripts/install_plugin.py --install --verify`；如果改动了 `modules/*/skills/**` 下的 `SKILL.md`，则必须先过 `SKILL_RELEASE_GATE`（运行 `/skill-engineering` 拿到 PASS 报告）或由使用者本人在本地终端手动同步。
 
 ---
 
@@ -80,3 +82,16 @@ python scripts/docs_governance.py --check-diff --mode working-tree
 1. `skill-creator` 负责建立基线并起草技能。
 2. `skill-optimizer`（通过 `workflows/skill_eval_workflow.py`）以独立视角跑 `validate_skill.py`、`score_review.py` 与双盲 A/B 评测。
 3. 只有 `evaluate_quality_gates.py` 给出 PASS，才允许通过 `execution-gate` 的 `SKILL_RELEASE_GATE` 发布；如果新增到了本仓库 `modules/`，还必须同步登记进 `docs/harness/registry.json` 与对应百科。
+
+---
+
+## 实战 5：快速排查并修复一个小 Bug（`eng-flow` S 级 / `/diagnosing-bugs`）
+
+### 1. 你怎么向 Agent 描述需求（可复制模板）
+```text
+我运行 <具体命令/操作> 时遇到报错：<粘贴报错原文>。
+请按 /diagnosing-bugs 先定位根因并用一个小测试稳定复现（红灯），再用最小改动修好（绿灯），最后跑完相关测试和文档同步检查告诉我结果。
+```
+
+### 2. 预期观察
+- Agent 会先查相关代码（满足 `INV`），写一个复现失败的测试，再做最小改动修好并跑通全套检查；如果只改了 1~3 个文件且不改公开接口，直接走 S 级快闭环，不会过度设计。

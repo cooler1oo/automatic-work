@@ -997,6 +997,143 @@ def circuit_blocks_edit(sid):
 
 
 SKILL_PUBLISH_SCRIPTS = {"install_plugin.py", "package_skill.py"}
+_SKILL_ASSET_SKIP_DIRS = {
+    "__pycache__",
+    ".git",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+}
+_SKILL_ASSET_SKIP_SUFFIXES = (".pyc", ".pyo")
+_SKILL_ASSET_SKIP_NAMES = {".DS_Store"}
+
+
+def _sha256_file_bytes(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _collect_plugin_skill_hashes(root_dir):
+    """Collect relative POSIX path -> SHA-256 for modules/*/skills/** under root_dir."""
+    if not root_dir or not os.path.isfile(os.path.join(root_dir, "plugin.json")):
+        return None
+    modules_dir = os.path.join(root_dir, "modules")
+    if not os.path.isdir(modules_dir):
+        return None
+    hashes = {}
+    try:
+        for mod_name in sorted(os.listdir(modules_dir)):
+            skills_dir = os.path.join(modules_dir, mod_name, "skills")
+            if not os.path.isdir(skills_dir):
+                continue
+            for dirpath, dirnames, filenames in os.walk(skills_dir):
+                dirnames[:] = sorted(
+                    d for d in dirnames if d not in _SKILL_ASSET_SKIP_DIRS
+                )
+                for fname in sorted(filenames):
+                    if fname in _SKILL_ASSET_SKIP_NAMES or fname.lower().endswith(
+                        _SKILL_ASSET_SKIP_SUFFIXES
+                    ):
+                        continue
+                    fpath = os.path.join(dirpath, fname)
+                    rel = os.path.relpath(fpath, root_dir).replace("\\", "/")
+                    hashes[rel] = _sha256_file_bytes(fpath)
+    except OSError:
+        return None
+    return hashes if hashes else None
+
+
+def _parse_install_plugin_options(toks):
+    """Strict allowlist parser for install_plugin.py CLI args; fail-closed on ambiguity."""
+    script_idx = -1
+    for idx, tok in enumerate(toks):
+        if basename(tok) == "install_plugin.py":
+            script_idx = idx
+            break
+    if script_idx < 0:
+        return None
+    opts = {"install": False, "source": None, "target": None}
+    i = script_idx + 1
+    while i < len(toks):
+        tok = toks[i]
+        low = tok.lower()
+        if low == "--install":
+            opts["install"] = True
+            i += 1
+        elif low in ("--verify", "--json"):
+            i += 1
+        elif low in ("--source", "--target"):
+            key = low[2:]
+            if opts[key] is not None or i + 1 >= len(toks):
+                return None
+            val = toks[i + 1]
+            if not val or _has_unresolved_shell_var(val):
+                return None
+            opts[key] = val
+            i += 2
+        elif low.startswith("--source=") or low.startswith("--target="):
+            key = "source" if low.startswith("--source=") else "target"
+            val = tok.split("=", 1)[1]
+            if opts[key] is not None or not val or _has_unresolved_shell_var(val):
+                return None
+            opts[key] = val
+            i += 1
+        else:
+            # Fail-closed on unknown flags, argparse abbreviations (--s/--t), or positional args.
+            return None
+    return opts if opts["install"] else None
+
+
+def _has_unresolved_shell_var(val):
+    return any(ch in val for ch in ("$", "%", "`"))
+
+
+def install_plugin_has_no_skill_drift(cmd, cwd=""):
+    """Return True only when cmd is a single-segment install_plugin.py --install with 0 skill byte drift."""
+    if not cmd or pure_readonly(cmd):
+        return False
+    segments = [strip_env_assign(s) for s in split_segments(cmd)]
+    segments = [s for s in segments if s]
+    if len(segments) != 1:
+        return False
+    stripped = segments[0]
+    toks = tokens(stripped)
+    if not toks or nested_payload(stripped, toks):
+        return False
+    opts = _parse_install_plugin_options(toks)
+    if opts is None:
+        return False
+
+    if opts["source"] is not None:
+        src_dir = _resolve_fs_path(opts["source"], cwd=cwd)
+    else:
+        src_dir = ""
+        for tok in toks:
+            if basename(tok) == "install_plugin.py":
+                script_fs = _resolve_fs_path(tok, cwd=cwd)
+                if script_fs and os.path.isfile(script_fs):
+                    src_dir = os.path.dirname(os.path.dirname(script_fs))
+                break
+        if not src_dir:
+            src_dir = _resolve_fs_path(cwd) if cwd else os.getcwd()
+
+    if opts["target"] is not None:
+        dst_dir = _resolve_fs_path(opts["target"], cwd=cwd)
+    else:
+        home = os.path.expanduser("~")
+        if not home or home == "~":
+            return False
+        dst_dir = os.path.join(home, ".gemini", "config", "plugins", "eng-flow")
+
+    src_skills = _collect_plugin_skill_hashes(src_dir)
+    dst_skills = _collect_plugin_skill_hashes(dst_dir)
+    return bool(src_skills and dst_skills and src_skills == dst_skills)
 
 
 def is_skill_publish_command(cmd):
@@ -1938,7 +2075,9 @@ def cmd_pre(inp):
                 tool=tool,
                 rule=rule,
             )
-        if is_skill_publish_command(cmd):
+        if is_skill_publish_command(cmd) and not install_plugin_has_no_skill_drift(
+            cmd, cwd=str(inp.get("cwd") or "")
+        ):
             ok_rel, rel_reason = validate_skill_quality_report(
                 cwd=str(inp.get("cwd") or "")
             )
@@ -2310,7 +2449,7 @@ def cmd_stop(inp):
                 "Audit recorded in stop-gate.log.\n" % reason
             )
         sys.stderr.flush()
-        sys.exit(0)
+        # Do not exit early: DOCS_GOVERNANCE Fail-Closed gate below must still run.
 
     try:
         import json as _json
@@ -2329,6 +2468,8 @@ def cmd_stop(inp):
                 [sys.executable, _runner, "--status", "--target", _git_root],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=5,
             )
             _signed = {}

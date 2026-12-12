@@ -11,6 +11,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   docs-governance:
     name: docs-governance
@@ -25,7 +28,9 @@ jobs:
           python-version: "3.12"
       - name: 独立校验知识基准一致性与工作流变更文档同步（PR 模式）
         if: ${{ github.event_name == 'pull_request' }}
-        run: python scripts/docs_governance.py --check-all --mode pr --base "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/docs_governance.py --check-all --mode pr --base "origin/${BASE_REF}"
       - name: 校验主分支知识基准全量一致性（Push 模式）
         if: ${{ github.event_name == 'push' }}
         run: python scripts/docs_governance.py --check-consistency

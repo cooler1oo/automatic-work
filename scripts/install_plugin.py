@@ -198,7 +198,8 @@ def verify_plugin(source_root: Path, target_root: Path) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     _configure_stdio()
     parser = argparse.ArgumentParser(
-        description="Sync eng-flow plugin assets and verify SHA-256 zero drift."
+        description="Sync eng-flow plugin assets and verify SHA-256 zero drift.",
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--install",

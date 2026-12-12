@@ -29,7 +29,7 @@
   python scripts/docs_governance.py --check-all --mode working-tree
   ```
   两条都显示通过（退出码 0）= 本机插件与仓库完全一致 + 手册与实际代码完全同步。
-- **在 GitHub PR 上看门禁结果**：打开任意 Pull Request 页面，往下拉到最底部的 Checks 区域，确认 **`PR 快检查 / fast`** 和 **`文档同步治理门禁 / docs-governance`** 都是绿色对勾（✅）。只要有红叉（❌），GitHub 分支保护会直接锁住合并按钮，点击红叉旁的 **Details** 就能看到具体缺了哪份文档或哪条测试。
+- **在 GitHub PR 上看门禁结果**：打开任意 Pull Request 页面，往下拉到最底部的 Checks 区域，确认 **`PR 快检查 / fast`** 和 **`文档同步治理门禁 / docs-governance`** 都是绿色对勾（✅）。只要有红叉（❌），启用 `main` 分支保护后 GitHub 会直接锁住合并按钮，点击红叉旁的 **Details** 就能看到具体缺了哪份文档或哪条测试。
 
 ## 6. 日常遇到问题怎么办？
 - 看不懂 AI 正在干什么 → 在对话框直接输入 **`/wait-what`**，让它立刻用大白话解释。

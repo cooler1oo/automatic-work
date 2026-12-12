@@ -302,7 +302,7 @@ def _run_suite(state, work, isolated_plugin):
         state,
     )
     check("测试命令成功被记账", out == {}, out)
-    out, _ = run("stop", {"conversationId": sid2}, state)
+    out, _ = run("stop", {"conversationId": sid2, "cwd": work}, state)
     check("验证后允许收尾", out == {}, out)
 
     # ---- 7b. Chrome DevTools MCP clears the frontend stop gate
@@ -349,7 +349,7 @@ def _run_suite(state, work, isolated_plugin):
         state,
     )
     check("Chrome MCP 验证事件被接受", out == {}, out)
-    out, _ = run("stop", {"conversationId": sid3}, state)
+    out, _ = run("stop", {"conversationId": sid3, "cwd": work}, state)
     check("Chrome MCP 验证后 Stop 放行", out == {}, out)
 
     # ---- 8. session hook is silent and never blocks

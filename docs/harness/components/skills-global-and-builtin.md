@@ -29,7 +29,9 @@
 
 ---
 
-## 三、Antigravity 内置技能边界说明（`~/.gemini/antigravity/builtin/skills/`，17 个）
+## 三、Antigravity 内置技能边界说明
+
+> 路径：`~/.gemini/antigravity/builtin/skills/`（共 17 个平台内置通用技能，作为边界外参考列出）。
 
 **边界声明**：以下 17 个技能随 Antigravity 应用本体内置提供，属于通用平台能力，不归本仓库维护。为防止调查无限发散，此处列出真实清单，并重点解释与当前工作流直接相关的 4 项：
 

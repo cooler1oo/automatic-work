@@ -6,13 +6,19 @@ Antigravity 工作流设计与规范档案仓库（承载 `eng-flow` v1.0.0 插�
 - **🤝 使用者交接指南 & 验收报告**：见 [docs/harness/HANDOVER.md](docs/harness/HANDOVER.md) · [docs/harness/ACCEPTANCE-REPORT.md](docs/harness/ACCEPTANCE-REPORT.md) · [docs/harness/CHANGELOG.md](docs/harness/CHANGELOG.md)。
 - **历史基线档案与架构决策**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)、[docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)、[GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
 
+---
+
+## 附：Python 仓库骨架与分层 CI 说明（供新建业务项目参考）
+
+> **日常使用提示**：如果你只是使用本仓库的 Antigravity Harness 与 `eng-flow` 工作流，只需直接阅读顶部的 [docs/harness/README.md](docs/harness/README.md) 即可，**不需要**按下面步骤克隆模板或删除 `app/`。下方说明仅保留给基于本骨架新建 Python 业务项目时参考。
+
 检查拆成三个时候：
 
 | | 什么时候跑 | 查什么 | 放在哪 |
 |---|---|---|---|
-| ① | 每次 `git commit` 之前 | 格式、lint（几秒） | `.pre-commit-config.yaml` |
-| ② | 开 PR 时 | 只跑和这次改动相关的测试，限时 5 分钟 | `.github/workflows/pr-fast.yml` |
-| ③ | 合进 `main` 之后 | 全部测试，含慢测试 | `.github/workflows/main-full.yml` |
+| ① | 每次 `git commit` 之前 | 格式、lint、文档治理（几秒） | `.pre-commit-config.yaml` |
+| ② | 开 PR 时 | 相关测试（限时 5 分钟）+ 独立文档同步治理门禁 | `.github/workflows/pr-fast.yml` · `.github/workflows/docs-governance.yml` |
+| ③ | 合进 `main` 之后 | 全部测试，含慢测试 + 主分支知识基准全量一致性 | `.github/workflows/main-full.yml` · `.github/workflows/docs-governance.yml` |
 
 ## 开始用
 

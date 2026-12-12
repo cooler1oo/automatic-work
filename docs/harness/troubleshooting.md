@@ -10,7 +10,8 @@
 |---|---|---|
 | `PROTECT_MAIN`：当前处于受保护主分支，禁止直接修改代码 | 你或 Agent 当前停留在 `main` 分支上试图改代码文件（纯文档改动豁免）。 | 先切出特性分支：`git checkout -b feat/your-task`，再修改代码。 |
 | `INV`：改代码前必须先调查目标文件/目录 | Agent 没读过目标文件就直接试图编辑它。 | 先用 `read_file` 或搜索工具查看目标文件，再执行修改。 |
-| `CIRCUIT_OPEN`：同一验证命令已连续失败 2 次触发熔断 | 连续修补两次都没过同一个测试，系统强制止损防止越改越乱。 | 停下来排查底层根因（不要盲目重试）；确认前提后再用 `agate.py reset-circuit`（传入 `session_id` 和原因）重置熔断器。 |
+| `CIRCUIT_OPEN`：同一验证命令已连续失败 2 次触发熔断 | 连续修补两次都没过同一个测试，系统强制止损防止越改越乱。 | **推荐**：先停下来排查底层根因并换思路，或重开新会话（状态自动清零）。若确需在当前会话手动重置，在 Windows PowerShell 运行（通过 stdin 传入 JSON）：<br>`'{"session_id":"<会话ID>","reason":"已确认根因并修复前提"}' \| python modules/execution-gate/scripts/agate.py reset-circuit` |
+| `SKILL_RELEASE_GATE`：技能发布质量门禁未通过 | 你或 Agent 改动了 `modules/*/skills/**` 下的技能文件（或首次安装到空插件目录），但尚未产出通过的 `quality_gates_report.json` 报告。 | ① 若确实修改了技能：走 `/skill-engineering` 跑完 `evaluate_quality_gates.py` 拿到 PASS 报告后再由 Agent 同步；<br>② 若**只修改了非技能资产**（如 `gate_core.py`、`hooks.json`、`workflows/`），当前门禁在检测到技能资产字节级零漂移时已自动放行单段 `python scripts/install_plugin.py --install --verify`；<br>③ 也可由使用者本人在本地终端核对后手动执行同步。 |
 | `[STOP GATE] CODE CHANGED ... NO VERIFICATION COMMAND RAN` | 改了代码但没跑过真实测试，或者项目有测试套件但只跑了 `ruff` 静态检查。 | 运行真实测试（如 `python -m pytest tests/ -m "not slow" -q`），跑通后即可正常结束。 |
 | `[STOP GATE][DOCS_GOVERNANCE]` 文档同步门禁阻断 | 改了工作流/钩子/脚本/CI，但没同步更新对应手册或 `CHANGELOG.md`，或存在断链/敏感路径。 | 运行 `python scripts/docs_governance.py --check-all --mode working-tree` 看具体缺失项，逐项补齐后再结束。 |
 | `R1`~`R7` / `PROTECTED_PATH` | 命令触及 Antigravity/WorkBuddy 安装目录、杀客户端进程或盘根删除。 | 这是安全红线保护，绝对不要绕过；核对目标路径是否写错，确需重启客户端请由你手动关闭重启。 |

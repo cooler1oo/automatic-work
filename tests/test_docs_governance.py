@@ -391,3 +391,98 @@ def test_execution_gate_stop_hook_blocks_and_passes(tmp_path: Path) -> None:
     )
     out_pass = json.loads(res_pass.stdout)
     assert out_pass == {}
+
+
+def test_git_rename_and_non_ascii_paths_and_hardened_waivers(tmp_path: Path) -> None:
+    """回归：git mv 重命名保留旧路径、中文路径不被转义、waiver 覆盖与过期校验、registry.json 不可绕过 .md。"""
+    repo = _init_mini_repo(tmp_path)
+
+    # 1. 中文文档路径不被 git core.quotePath 转义误报 UNKNOWN_IMPACT_PATH
+    cn_doc = repo / "docs" / "中文说明.md"
+    cn_doc.write_text("# 中文说明\n", encoding="utf-8")
+    changed_wt, err_wt = gov.collect_changed_files(repo, "working-tree", None)
+    assert err_wt is None and changed_wt is not None
+    assert "docs/中文说明.md" in changed_wt
+    code_cn, _ = gov.run_governance(
+        repo, do_consistency=False, do_diff=True, mode="working-tree", base_ref=None
+    )
+    assert code_cn == 0
+    cn_doc.unlink()
+
+    # 2. git mv 重命名受影响文件到 tests/ 时，旧路径必须被捕获且触发阻断
+    (repo / "tests").mkdir(exist_ok=True)
+    subprocess.run(
+        ["git", "mv", "scripts/helper.py", "tests/helper_moved.py"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    staged_files, err_st = gov.collect_changed_files(repo, "staged", None)
+    assert err_st is None and staged_files is not None
+    assert "scripts/helper.py" in staged_files
+    assert "tests/helper_moved.py" in staged_files
+    subprocess.run(
+        ["git", "reset", "--hard", "HEAD"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+
+    # 3. 仅改 registry.json + CHANGELOG.md 不能绕过对应 .md 文档更新
+    code_reg_only, rep_reg_only = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=[
+            "modules/workflow-core/skills/demo-skill/SKILL.md",
+            "docs/harness/registry.json",
+            "docs/harness/CHANGELOG.md",
+        ],
+    )
+    assert code_reg_only == 2
+    assert any(i["code"] == "MISSING_DOC_UPDATE" for i in rep_reg_only["issues"])
+
+    # 4. 过期 waiver 与未覆盖 deferred_docs 的 waiver 均必须阻断
+    (repo / "docs" / "harness" / "waivers.json").write_text(
+        json.dumps(
+            {
+                "waivers": [
+                    {
+                        "id": "W-OLD",
+                        "approved_by_user": True,
+                        "user_approval_ref": "chat #1",
+                        "reason": "expired",
+                        "risk": "low",
+                        "deferred_docs": ["docs/harness/components/core.md"],
+                        "compensation_ticket": "Issue #1",
+                        "expires_at": "2020-01-01T00:00:00Z",
+                    },
+                    {
+                        "id": "W-UNCOVERED",
+                        "approved_by_user": True,
+                        "user_approval_ref": "chat #2",
+                        "reason": "wrong doc",
+                        "risk": "low",
+                        "deferred_docs": ["docs/harness/components/other.md"],
+                        "compensation_ticket": "Issue #2",
+                        "expires_at": "2099-01-01T00:00:00Z",
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    code_w, rep_w = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["modules/workflow-core/skills/demo-skill/SKILL.md"],
+    )
+    assert code_w == 2
+    codes_w = {i["code"] for i in rep_w["issues"]}
+    assert "WAIVER_EXPIRED" in codes_w
+    assert "MISSING_DOC_UPDATE" in codes_w

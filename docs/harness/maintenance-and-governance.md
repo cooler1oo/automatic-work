@@ -48,6 +48,7 @@ python scripts/check_upstream.py --offline
    ```powershell
    python scripts/install_plugin.py --install --verify
    ```
+   > **同步边界提示**：若本次仅修改了非技能资产（如 `gate_core.py`、`hooks.json`、`workflows/`），单段 `install_plugin.py --install` 在技能资产字节级零漂移时会被 `SKILL_RELEASE_GATE` 自动放行；若修改了 `modules/*/skills/**` 下的技能文件，则需先通过 `/skill-engineering` 质量门禁（`quality_gates_report.json` 为 PASS）或由使用者本人在本地终端手动同步。
 7. **提 PR 过 GitHub 第二层独立闸门** → 全部 Required Status Checks 变绿后由你批准合并。
 
 ---

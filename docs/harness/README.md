@@ -15,7 +15,7 @@
 | **先搞懂整个系统是什么** | 本文（下方「系统入门」） | Harness 概念、工作流全貌、人机分工 |
 | **看懂系统结构和组件关系** | [architecture.md](architecture.md) | 架构图、生命周期流程图、四层防线、模块依赖边界 |
 | **按名字查某个组件** | [component-inventory.md](component-inventory.md) | 112 个核心组件的全局资产清单与状态索引 |
-| **深入学每个组件怎么用** | [components/](components/skills-workflow-core.md) | 按类别拆分的 9 本组件百科（100% 覆盖） |
+| **深入学每个组件怎么用** | [9 本组件百科总览](component-inventory.md#一快速分类统计) | 按类别拆分的 9 本组件百科（100% 覆盖） |
 | **遇到具体任务不知选啥流程** | [workflows-and-scenarios.md](workflows-and-scenarios.md) | 场景驱动的工作流选择指南 + 场景↔组件双向索引 |
 | **跟着做一遍端到端实操** | [tutorials.md](tutorials.md) | 可直接复制的提示词、命令与结果验收步骤 |
 | **报错、卡住或被拦截了** | [troubleshooting.md](troubleshooting.md) | 按现象与组件分类的诊断方法与安全恢复 |
@@ -29,7 +29,7 @@
 ### 当前知识体系与双层闸门状态一览
 
 - **纳管组件总数**：112 个核心组件（46 个 `eng-flow` 仓库技能 + 9 个本机全局/Agent 技能 + 4 组 Hooks + 2 个原生编排器 + 5 类 Agent/Subagent + 6 个已启用插件配置 + 4 份活跃 Rules + 5 个 MCP Servers + 24 个可执行脚本 + 4 份专家检查清单 + 3 条 GitHub CI 流水线），另明确列出 17 个 Antigravity 平台内置技能的边界说明。
-- **第一层闸门（Harness 内部）**：已集成至 `modules/execution-gate/scripts/gate_core.py` 的 `Stop` 钩子（并通过 `scripts/install_plugin.py` 零漂移同步至本机 `~/.gemini/config/plugins/eng-flow/`）。改了工作流却没同步文档时，Agent 无法正常结束任务。
+- **第一层闸门（Harness 内部）**：已集成至 `modules/execution-gate/scripts/gate_core.py` 的 `Stop` 钩子（通过 `scripts/install_plugin.py` 同步至本机 `~/.gemini/config/plugins/eng-flow/`，当前同步状态见 [ACCEPTANCE-REPORT.md](ACCEPTANCE-REPORT.md)）。改了工作流却没同步文档时，Agent 无法正常结束任务。
 - **第二层闸门（GitHub 独立合并）**：`.github/workflows/docs-governance.yml` 独立运行 `scripts/docs_governance.py` 校验 Git Diff 与文档一致性；详见 [ACCEPTANCE-REPORT.md](ACCEPTANCE-REPORT.md) 中的实际保护状态与实测记录。
 
 ---

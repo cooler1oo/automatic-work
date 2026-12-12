@@ -76,6 +76,8 @@ def test_install_plugin_sync_verify_and_drift_detection(tmp_path: Path) -> None:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert proc_install.returncode == 0, proc_install.stderr
@@ -110,6 +112,8 @@ def test_install_plugin_sync_verify_and_drift_detection(tmp_path: Path) -> None:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     assert proc_tamper.returncode != 0

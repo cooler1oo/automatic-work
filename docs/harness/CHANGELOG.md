@@ -4,6 +4,23 @@
 
 ---
 
+## [v1.1.1] - 2026-12-12 — 全流程工作流验收加固：修复技能发布门禁误拦、封堵绕过与优化新手文档
+
+### 面向使用者的变更摘要
+- **本次发生了什么变化？**
+  1. **修复 `SKILL_RELEASE_GATE` 误拦非技能同步**：当你只改了 `gate_core.py`、`hooks.json` 等非技能代码时，单段 `python scripts/install_plugin.py --install --verify` 经 SHA-256 核验确认技能资产字节级零漂移后将自动放行；若改了任意技能文件、首次安装或使用重复/缩写参数与复合命令，仍严格 Fail-Closed 拦截（同步关闭 `install_plugin.py` 的 `argparse` 参数缩写）。
+  2. **加固双层文档同步门禁与 Windows 兼容性**：修复 Stop 钩子调用 `checks/run.py` 在 Windows 下的 GBK 解码报错、封堵二次 Stop 早退跳过 `DOCS_GOVERNANCE` 的路径；增强 `scripts/docs_governance.py` 对中文文件名（`core.quotePath=false`）、`git mv` 重命名旧路径（`--no-renames`）、紧急例外 `deferred_docs` 覆盖范围及仅改 `registry.json` 绕过 `.md` 更新的拦截；为 `.github/workflows/docs-governance.yml` 补充只读权限声明与 `env` 传参。
+  3. **落实独立 User-Advocate 文档验收改进**：在 [troubleshooting.md](troubleshooting.md) 补齐 `SKILL_RELEASE_GATE` 排查条目与 Windows PowerShell 可直接复制的 `CIRCUIT_OPEN` 重置命令；在 [tutorials.md](tutorials.md) 新增“修小 Bug（S 级）”模板并注明同步门禁边界；理顺根目录 `README.md` 与手册/交接指南中的状态口径与跳转链接。
+- **为什么变化？**
+  按 `eng-flow` 全流程执行独立非技术用户视角验收、双轴代码评审与影响面实证，闭环上一轮遗留问题并封堵实测发现的安全与体验隐患。
+- **哪些组件受到影响？**
+  - 代码与 CI：`modules/execution-gate/scripts/gate_core.py`、`scripts/install_plugin.py`、`scripts/docs_governance.py`、`.github/workflows/docs-governance.yml`、`tests/test_docs_governance.py`、`modules/execution-gate/tests/test_hard_gates_v1.py`、`modules/execution-gate/tests/test_agate.py`。
+  - 手册文档：`README.md`、`docs/harness/README.md`、`docs/harness/HANDOVER.md`、`docs/harness/troubleshooting.md`、`docs/harness/tutorials.md`、`docs/harness/maintenance-and-governance.md`、`docs/harness/components/hooks-and-gates.md`、`docs/harness/components/skills-global-and-builtin.md`、`docs/harness/CHANGELOG.md`。
+- **原有操作方式是否发生变化？**
+  更省心：只改非技能插件资产时可直接用 `python scripts/install_plugin.py --install --verify` 同步；其他所有日常命令与门禁规则不变。
+
+---
+
 ## [v1.1.0] - 2026-12-12 — 建立 Harness 完整知识基准与双层强制文档同步治理体系
 
 ### 面向使用者的变更摘要
@@ -11,7 +28,7 @@
   1. 在仓库 `docs/harness/` 下建成了完整的《Harness 使用与学习手册》，100% 盘点并逐一讲解了当前实际运行的 112 个核心组件（46 个 `eng-flow` 技能、9 个全局/Agent 技能、4 组 Hooks、5 类子代理、2 个原生编排器、6 项插件、4 份规则、5 个 MCP Servers、24 个脚本、4 份专家清单、3 条 CI 流水线）及 17 个平台内置技能边界。
   2. 新增了双层强制文档同步治理机制：
      - **第一层（Harness 内部）**：在 `modules/execution-gate/scripts/gate_core.py` 的 `Stop` 钩子中接入 `scripts/docs_governance.py`，改了工作流却没同步手册时，Agent 无法正常结束任务。
-     - **第二层（GitHub 独立合并）**：新增 `.github/workflows/docs-governance.yml` 独立校验 PR 的 Git Diff 与文档一致性，并纳入 `main` 分支保护的必需检查。
+     - **第二层（GitHub 独立合并）**：新增 `.github/workflows/docs-governance.yml` 独立校验 PR 的 Git Diff 与文档一致性（启用 `main` 分支保护后作为必需检查强制锁合）。
   3. 在 `.pre-commit-config.yaml` 中同步接入本地提交前 `docs-governance` 钩子。
 - **为什么变化？**
   解决系统持续演进后“不知道装载了什么、怎么用、为何这么跑、文档逐渐过时”的根因问题，让使用者真正掌控自己的 Harness，并通过机器强制门禁确保手册永远与实现同步。
