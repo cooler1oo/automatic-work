@@ -81,6 +81,9 @@ def check_banned_words(p: Path, text: str) -> list[Violation]:
 
 
 def check_filename(p: Path) -> list[Violation]:
+    # docs/harness/ 为永久稳定知识基准手册目录（由 docs_governance.py 独立治理），不要求日期前缀
+    if _rel(p).startswith("docs/harness/"):
+        return []
     if FILENAME_RE.match(p.name):
         return []
     return [

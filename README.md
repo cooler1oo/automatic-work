@@ -1,10 +1,10 @@
 # automatic-work
 
-Antigravity 工作流设计与规范档案仓库（基于 `ai-era-ci-template` Python 骨架创建）。
+Antigravity 工作流设计与规范档案仓库（承载 `eng-flow` v1.0.0 插件与完整 Harness 知识基准治理体系）。
 
-- **当前环境规范与闸门基线**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)（已脱敏，涵盖定制体系、原生 `run_workflow` 规范、软规范优先级、硬闸门 Hooks 与仓库 CI 现状）。
-- **全量插件健康度体检与本机改造档案**：见 [docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)。
-- **核心术语表与架构决策**：见 [GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
+- **📘 Harness 完整使用与学习手册（首选入口）**：见 [docs/harness/README.md](docs/harness/README.md)（面向非专业使用者的全局入门、架构图、112 个组件全量百科、场景指南、端到端教程、故障排查、学习路线与双层文档同步治理）。
+- **🤝 使用者交接指南 & 验收报告**：见 [docs/harness/HANDOVER.md](docs/harness/HANDOVER.md) · [docs/harness/ACCEPTANCE-REPORT.md](docs/harness/ACCEPTANCE-REPORT.md) · [docs/harness/CHANGELOG.md](docs/harness/CHANGELOG.md)。
+- **历史基线档案与架构决策**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)、[docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)、[GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
 
 检查拆成三个时候：
 

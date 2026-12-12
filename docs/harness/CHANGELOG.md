@@ -1,0 +1,39 @@
+# Harness 知识基准版本历史与用户变更摘要
+
+> **维护规则**：每次涉及工作流、技能、钩子、编排器、脚本或 CI 的变更，必须在顶部新增一条「面向使用者的变更摘要」（由 `scripts/docs_governance.py` 强制校验）。技术提交明细仍以 Git 历史为准，本文件面向使用者用大白话讲清“变了啥、对我有什么影响”。
+
+---
+
+## [v1.1.0] - 2026-12-12 — 建立 Harness 完整知识基准与双层强制文档同步治理体系
+
+### 面向使用者的变更摘要
+- **本次发生了什么变化？**
+  1. 在仓库 `docs/harness/` 下建成了完整的《Harness 使用与学习手册》，100% 盘点并逐一讲解了当前实际运行的 112 个核心组件（46 个 `eng-flow` 技能、9 个全局/Agent 技能、4 组 Hooks、5 类子代理、2 个原生编排器、6 项插件、4 份规则、5 个 MCP Servers、24 个脚本、4 份专家清单、3 条 CI 流水线）及 17 个平台内置技能边界。
+  2. 新增了双层强制文档同步治理机制：
+     - **第一层（Harness 内部）**：在 `modules/execution-gate/scripts/gate_core.py` 的 `Stop` 钩子中接入 `scripts/docs_governance.py`，改了工作流却没同步手册时，Agent 无法正常结束任务。
+     - **第二层（GitHub 独立合并）**：新增 `.github/workflows/docs-governance.yml` 独立校验 PR 的 Git Diff 与文档一致性，并纳入 `main` 分支保护的必需检查。
+  3. 在 `.pre-commit-config.yaml` 中同步接入本地提交前 `docs-governance` 钩子。
+- **为什么变化？**
+  解决系统持续演进后“不知道装载了什么、怎么用、为何这么跑、文档逐渐过时”的根因问题，让使用者真正掌控自己的 Harness，并通过机器强制门禁确保手册永远与实现同步。
+- **哪些组件受到影响？**
+  - 新增：`docs/harness/**` 全套知识基准与 `registry.json`、`scripts/docs_governance.py`、`.github/workflows/docs-governance.yml`、`tests/test_docs_governance.py`。
+  - 更新：`modules/execution-gate/scripts/gate_core.py`（`Stop` 钩子新增文档治理强拦截）、`.pre-commit-config.yaml`、根目录 `README.md`。
+- **原有操作方式是否发生变化？**
+  - 日常使用现有技能和开发代码的方式**完全不变**。
+  - **新增硬要求**：以后凡是修改工作流/技能/钩子/脚本/CI，在任务结束前和提 PR 合并前，必须同步增量更新受影响的手册与本 `CHANGELOG.md`（若为允许豁免的纯内部改动，需在 `docs/harness/doc-impact.json` 写明具体依据）。
+- **哪些旧知识依然有效？**
+  `eng-flow` S/M/L 分档路由、`execution-gate` 原有全部安全/测试/熔断规则、`ponytail` 精简模式、`install_plugin.py` 零漂移同步流程均完全有效。
+- **使用者是否需要学习新内容？**
+  建议花 5 分钟先读 [使用者交接指南 HANDOVER.md](HANDOVER.md)，了解手册入口和 2 条一键体检命令即可。
+- **是否存在已知限制？**
+  详见 [项目验收报告 ACCEPTANCE-REPORT.md](ACCEPTANCE-REPORT.md) 的“客观限制与未完成项”章节。
+- **相关说明书位置**：
+  [主手册入口 README.md](README.md) · [组件清单 component-inventory.md](component-inventory.md) · [维护与治理指南 maintenance-and-governance.md](maintenance-and-governance.md)
+
+---
+
+## [v1.0.0] - 2026-12-11 — `eng-flow` v1.0 全量内化落地（历史基线）
+
+### 面向使用者的变更摘要
+- **本次发生了什么变化？**：完成 `eng-flow` v1.0 单仓整合（合并工作流核心、构建验证、技能工程、精选工具、Ponytail、Execution Gate 与 2 个原生 `run_workflow` 编排器），建立 `layer_rules.toml` 分层边界、`scripts/install_plugin.py` 零漂移安装器与对抗契约测试。
+- **历史基线档案**：见 `docs/specs/2026-12-11-eng-flow-v1-architecture-spec.md` 与 `docs/adr/`。

@@ -1,0 +1,393 @@
+"""双层强制文档同步治理机制（docs_governance.py + execution-gate Stop 钩子）对抗与端到端测试。"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from scripts import docs_governance as gov
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _init_mini_repo(tmp_path: Path) -> Path:
+    """构造带最小合法 Harness 文档与注册表的隔离 Git 仓库，用于确定性端到端测试。"""
+    repo = tmp_path / "mini_repo"
+    repo.mkdir()
+    (repo / "modules" / "workflow-core" / "skills" / "demo-skill").mkdir(parents=True)
+    (
+        repo / "modules" / "workflow-core" / "skills" / "demo-skill" / "SKILL.md"
+    ).write_text(
+        "---\nname: demo-skill\ndescription: demo\n---\n# Demo\n", encoding="utf-8"
+    )
+    (repo / "scripts").mkdir(parents=True)
+    shutil.copy2(
+        REPO_ROOT / "scripts" / "docs_governance.py",
+        repo / "scripts" / "docs_governance.py",
+    )
+    (repo / "scripts" / "helper.py").write_text("x = 1\n", encoding="utf-8")
+
+    (repo / "docs" / "harness" / "components").mkdir(parents=True)
+    (repo / "docs" / "harness" / "README.md").write_text(
+        "# Handbook\n\nSee [core](components/core.md) and [CHANGELOG](CHANGELOG.md).\n",
+        encoding="utf-8",
+    )
+    (repo / "docs" / "harness" / "components" / "core.md").write_text(
+        "# Core\n\n- demo-skill\n- docs_governance.py\n- helper.py\n",
+        encoding="utf-8",
+    )
+    (repo / "docs" / "harness" / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [v1.0.0]\nInitial.\n", encoding="utf-8"
+    )
+    (repo / "docs" / "harness" / "waivers.json").write_text(
+        json.dumps({"schema_version": "1.0.0", "waivers": []}, indent=2),
+        encoding="utf-8",
+    )
+
+    registry = {
+        "schema_version": "1.0.0",
+        "impact_rules": [
+            {
+                "id": "workflow-core-skills",
+                "pattern": "modules/workflow-core/skills/",
+                "severity": "must-update-docs",
+                "allow_internal_waiver": False,
+                "required_docs": ["docs/harness/components/core.md"],
+            },
+            {
+                "id": "repo-scripts",
+                "pattern": "scripts/",
+                "severity": "must-update-docs",
+                "allow_internal_waiver": True,
+                "required_docs": ["docs/harness/components/core.md"],
+            },
+        ],
+        "non_user_impact_prefixes": ["docs/", "tests/"],
+        "components": [
+            {
+                "id": "skill:demo-skill",
+                "name": "demo-skill",
+                "category": "skill",
+                "source_path": "modules/workflow-core/skills/demo-skill/SKILL.md",
+                "doc_path": "docs/harness/components/core.md",
+            },
+            {
+                "id": "script:scripts/docs_governance.py",
+                "name": "docs_governance.py",
+                "category": "script",
+                "source_path": "scripts/docs_governance.py",
+                "doc_path": "docs/harness/components/core.md",
+            },
+            {
+                "id": "script:scripts/helper.py",
+                "name": "helper.py",
+                "category": "script",
+                "source_path": "scripts/helper.py",
+                "doc_path": "docs/harness/components/core.md",
+            },
+        ],
+    }
+    (repo / "docs" / "harness" / "registry.json").write_text(
+        json.dumps(registry, indent=2), encoding="utf-8"
+    )
+
+    subprocess.run(["git", "init"], cwd=str(repo), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Tester"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["git", "add", "."], cwd=str(repo), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "init"],
+        cwd=str(repo),
+        check=True,
+        capture_output=True,
+    )
+    return repo
+
+
+def test_real_repo_consistency_passes() -> None:
+    """真实仓库本身必须 100% 通过资产一致性、断链与敏感信息防泄漏检查。"""
+    issues = gov.check_consistency(REPO_ROOT)
+    assert issues == [], f"真实仓库一致性检查发现问题: {issues}"
+
+
+def test_workflow_change_without_docs_is_blocked(tmp_path: Path) -> None:
+    """场景 1：影响文档的工作流变更未同步文档 -> 阻断。"""
+    repo = _init_mini_repo(tmp_path)
+    code, report = gov.run_governance(
+        repo,
+        do_consistency=True,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["modules/workflow-core/skills/demo-skill/SKILL.md"],
+    )
+    assert code == 2
+    assert report["status"] == "BLOCKED"
+    assert any(i["code"] == "MISSING_DOC_UPDATE" for i in report["issues"])
+
+
+def test_workflow_change_with_incremental_docs_and_changelog_passes(
+    tmp_path: Path,
+) -> None:
+    """场景 2：工作流变更且增量更新了对应组件文档与 CHANGELOG -> 放行。"""
+    repo = _init_mini_repo(tmp_path)
+    code, report = gov.run_governance(
+        repo,
+        do_consistency=True,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=[
+            "modules/workflow-core/skills/demo-skill/SKILL.md",
+            "docs/harness/components/core.md",
+            "docs/harness/CHANGELOG.md",
+        ],
+    )
+    assert code == 0
+    assert report["status"] == "PASS"
+
+
+def test_internal_only_change_rules(tmp_path: Path) -> None:
+    """场景 3：纯内部改动有充分依据放行；敷衍理由阻断；面向用户 Skill 禁止纯内部豁免。"""
+    repo = _init_mini_repo(tmp_path)
+    decl_path = repo / "docs" / "harness" / "doc-impact.json"
+
+    # 3a. 敷衍理由 -> 阻断
+    decl_path.write_text(
+        json.dumps(
+            {
+                "classification": "internal-only",
+                "changed_files": ["scripts/helper.py"],
+                "justification": "无需更新文档，无影响",
+                "evidence": "ok",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    code, report = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["scripts/helper.py"],
+    )
+    assert code == 2
+    assert any(i["code"] == "MISSING_DOC_UPDATE" for i in report["issues"])
+
+    # 3b. 充分理由与证据 -> 放行
+    decl_path.write_text(
+        json.dumps(
+            {
+                "classification": "internal-only",
+                "changed_files": ["scripts/helper.py"],
+                "justification": "仅重构 helper.py 内部变量命名与类型注解，命令行接口、参数及退出码均无任何对外变化",
+                "evidence": "pytest 全量通过，git diff 仅涉及局部变量名调整",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    code_ok, report_ok = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["scripts/helper.py"],
+    )
+    assert code_ok == 0
+    assert report_ok["meta"]["internal_only_accepted"] is True
+
+    # 3c. 面向用户的 SKILL.md 试图走纯内部豁免 -> 仍然阻断
+    decl_path.write_text(
+        json.dumps(
+            {
+                "classification": "internal-only",
+                "changed_files": ["modules/workflow-core/skills/demo-skill/SKILL.md"],
+                "justification": "尝试把用户可见技能变更声明为纯内部变更以跳过文档更新",
+                "evidence": "即使有证据也不允许豁免面向用户技能",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    code_skill, _ = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["modules/workflow-core/skills/demo-skill/SKILL.md"],
+    )
+    assert code_skill == 2
+
+
+def test_unknown_path_change_is_fail_closed_blocked(tmp_path: Path) -> None:
+    """场景 4：无法归类的未知路径改动 -> Fail-Closed 阻断。"""
+    repo = _init_mini_repo(tmp_path)
+    code, report = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["mystery_subsystem/new_engine.py"],
+    )
+    assert code == 2
+    assert any(i["code"] == "UNKNOWN_IMPACT_PATH" for i in report["issues"])
+
+
+def test_broken_link_unregistered_and_sensitive_leak_blocked(tmp_path: Path) -> None:
+    """场景 5：文档失效链接、未登记组件与敏感路径泄露均阻断。"""
+    repo = _init_mini_repo(tmp_path)
+    # 注入断链与敏感路径
+    (repo / "docs" / "harness" / "README.md").write_text(
+        "# Broken\n[missing](not-exist.md)\nPath: C:\\Users\\alice\\secret\\\n",
+        encoding="utf-8",
+    )
+    # 注入未登记脚本
+    (repo / "scripts" / "unregistered_tool.py").write_text("pass\n", encoding="utf-8")
+
+    issues = gov.check_consistency(repo)
+    codes = {i.code for i in issues}
+    assert "BROKEN_LINK" in codes
+    assert "SENSITIVE_LEAK" in codes
+    assert "UNREGISTERED_COMPONENT" in codes
+
+
+def test_controlled_emergency_waiver_validation(tmp_path: Path) -> None:
+    """受控紧急例外：未获用户批准或已过期阻断；合法未过期放行并留审计记录。"""
+    repo = _init_mini_repo(tmp_path)
+    waivers_path = repo / "docs" / "harness" / "waivers.json"
+
+    # 1. 未批准 -> 阻断
+    waivers_path.write_text(
+        json.dumps(
+            {
+                "waivers": [
+                    {
+                        "id": "W-1",
+                        "approved_by_user": False,
+                        "user_approval_ref": "self",
+                        "reason": "urgent",
+                        "risk": "stale",
+                        "deferred_docs": ["docs/harness/components/core.md"],
+                        "compensation_ticket": "Issue #1",
+                        "expires_at": "2099-01-01T00:00:00Z",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    code_unapproved, report_unapproved = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["modules/workflow-core/skills/demo-skill/SKILL.md"],
+    )
+    assert code_unapproved == 2
+    assert any(i["code"] == "WAIVER_UNAPPROVED" for i in report_unapproved["issues"])
+
+    # 2. 用户批准且未过期 -> 放行并记录审计
+    waivers_path.write_text(
+        json.dumps(
+            {
+                "waivers": [
+                    {
+                        "id": "W-2",
+                        "approved_by_user": True,
+                        "user_approval_ref": "User approved in chat #42",
+                        "reason": "emergency hotfix",
+                        "risk": "docs lag 24h",
+                        "deferred_docs": ["docs/harness/components/core.md"],
+                        "compensation_ticket": "Issue #42",
+                        "expires_at": "2099-01-01T00:00:00Z",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    code_ok, report_ok = gov.run_governance(
+        repo,
+        do_consistency=False,
+        do_diff=True,
+        mode="working-tree",
+        base_ref=None,
+        explicit_changed_files=["modules/workflow-core/skills/demo-skill/SKILL.md"],
+    )
+    assert code_ok == 0
+    assert report_ok["meta"]["waiver_used"]["id"] == "W-2"
+
+
+def test_execution_gate_stop_hook_blocks_and_passes(tmp_path: Path) -> None:
+    """场景 6（第一层实测）：Harness 内部 execution-gate Stop 钩子真实阻断与放行。"""
+    repo = _init_mini_repo(tmp_path)
+    agate = REPO_ROOT / "modules" / "execution-gate" / "scripts" / "agate.py"
+    state_dir = tmp_path / "gate_state"
+    state_dir.mkdir()
+    env = dict(os.environ)
+    env["GATE_STATE_DIR"] = str(state_dir)
+    env["GATE_LOG_DIR"] = str(state_dir)
+    env["GATE_ADOPTED_FILE"] = str(state_dir / "adopted.json")
+
+    payload = json.dumps({"conversationId": "test-doc-gate-sid", "cwd": str(repo)})
+
+    # 1. 修改 Skill 但不改文档 -> agate.py stop 必须返回 decision="continue" 阻断
+    (
+        repo / "modules" / "workflow-core" / "skills" / "demo-skill" / "SKILL.md"
+    ).write_text(
+        "---\nname: demo-skill\ndescription: updated\n---\n# Demo Updated\n",
+        encoding="utf-8",
+    )
+    res_block = subprocess.run(
+        [sys.executable, str(agate), "stop"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        check=True,
+    )
+    out_block = json.loads(res_block.stdout)
+    assert out_block.get("decision") == "continue"
+    assert "DOCS_GOVERNANCE" in out_block.get("reason", "")
+
+    # 2. 增量同步更新 core.md 与 CHANGELOG.md 后 -> agate.py stop 放行（返回 {}）
+    (repo / "docs" / "harness" / "components" / "core.md").write_text(
+        "# Core\n\n- demo-skill (updated)\n- docs_governance.py\n- helper.py\n",
+        encoding="utf-8",
+    )
+    (repo / "docs" / "harness" / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [v1.0.1]\nUpdated demo-skill.\n", encoding="utf-8"
+    )
+    res_pass = subprocess.run(
+        [sys.executable, str(agate), "stop"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        check=True,
+    )
+    out_pass = json.loads(res_pass.stdout)
+    assert out_pass == {}

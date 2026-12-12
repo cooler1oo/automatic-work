@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0.0",
+  "policy": "Controlled emergency waivers require explicit user approval, expiry timestamp, risk statement, and follow-up compensation ticket.",
+  "waivers": []
+}

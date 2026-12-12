@@ -2371,6 +2371,78 @@ def cmd_stop(inp):
     except Exception:  # noqa: BLE001  # fail-open hint
         pass
 
+    # 第一层强制闸门：当目标仓库配置了 Harness 文档同步治理体系时，Stop 钩子独立阻断未同步文档的任务完成（Fail-Closed）。
+    try:
+        import subprocess as _sp
+
+        _gov_cwd = str(inp.get("cwd") or "").strip() or os.getcwd()
+        _gov_root = _find_git_root(_gov_cwd)
+        if _gov_root:
+            _gov_script = os.path.join(_gov_root, "scripts", "docs_governance.py")
+            _gov_reg = os.path.join(_gov_root, "docs", "harness", "registry.json")
+            if os.path.isfile(_gov_script) and os.path.isfile(_gov_reg):
+                _gr = _sp.run(
+                    [
+                        sys.executable,
+                        _gov_script,
+                        "--check-all",
+                        "--mode",
+                        "working-tree",
+                    ],
+                    cwd=_gov_root,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=15,
+                )
+                if _gr.returncode != 0:
+                    _detail = (
+                        (_gr.stdout or "").strip()
+                        or (_gr.stderr or "").strip()
+                        or "docs_governance.py returned non-zero exit code"
+                    )
+                    try:
+                        os.makedirs(STATE_DIR, exist_ok=True)
+                        with open(
+                            os.path.join(STATE_DIR, "last-block.txt"),
+                            "w",
+                            encoding="utf-8",
+                        ) as _h:
+                            _h.write(now_iso() + "\n" + _detail + "\n")
+                    except OSError:
+                        pass
+                    sys.stderr.write(
+                        "[STOP GATE][DOCS_GOVERNANCE] 文档同步治理检查未通过，禁止结束任务：\n"
+                        + _detail
+                        + "\n"
+                    )
+                    sys.stderr.flush()
+                    log(
+                        "stop",
+                        logname="stop-gate.log",
+                        decision="block",
+                        sid=sid,
+                        reasons="docs_governance",
+                    )
+                    sys.exit(2)
+    except SystemExit:
+        raise
+    except Exception as _exc:  # noqa: BLE001  # Fail-Closed: 文档门禁异常不可静默放行
+        sys.stderr.write(
+            "[STOP GATE][DOCS_GOVERNANCE] 文档同步治理检查执行异常（Fail-Closed 阻断）: %r\n"
+            % (_exc,)
+        )
+        sys.stderr.flush()
+        log(
+            "stop",
+            logname="stop-gate.log",
+            decision="block",
+            sid=sid,
+            reasons="docs_governance_error",
+        )
+        sys.exit(2)
+
     log("stop", logname="stop-gate.log", decision="pass", sid=sid)
     sys.exit(0)
 
