@@ -1480,12 +1480,28 @@ def cdp_request(cmd):
     return any(host in joined for host in CDP_HOSTS)
 
 
-FRONT_EXT = (".html", ".htm", ".css", ".scss", ".jsx", ".tsx", ".vue")
+FRONT_EXT = (
+    ".html",
+    ".htm",
+    ".css",
+    ".scss",
+    ".less",
+    ".sass",
+    ".jsx",
+    ".tsx",
+    ".vue",
+    ".svelte",
+    ".astro",
+)
 FRONT_DIRS = ("/ui/", "/renderer/", "/frontend/", "/public/", "/components/", "/pages/")
 CODE_EXT = (
     ".js",
+    ".mjs",
+    ".cjs",
     ".jsx",
     ".ts",
+    ".mts",
+    ".cts",
     ".tsx",
     ".vue",
     ".py",
@@ -1687,9 +1703,10 @@ def is_front(path):
     low = normpath(path).lower()
     if low.endswith(FRONT_EXT):
         return True
-    for d in FRONT_DIRS:
-        if d in low:
-            return True
+    if low.endswith(CODE_EXT):
+        for d in FRONT_DIRS:
+            if d in low:
+                return True
     return False
 
 

@@ -30,5 +30,7 @@ jobs:
           ruff check .
           ruff format --check .
           mypy
+          python -m tools.eng_checks --arch
+          python -m tools.doc_checks --changed "origin/${{ github.base_ref }}"
       - name: 只跑和这次改动相关的测试
         run: python scripts/related_tests.py "origin/${{ github.base_ref }}"

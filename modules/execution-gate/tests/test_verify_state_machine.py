@@ -561,3 +561,52 @@ def test_mcp_run_checks_textual_failure_rejected_without_exit_code(
     assert out_pass == {}, (
         f"passing run_checks output should clear stop gate, got {out_pass}"
     )
+
+
+def test_docs_under_components_dir_not_treated_as_frontend(tmp_path: Path) -> None:
+    """Editing Markdown/JSON docs under a `components/` directory must not trigger frontend verification."""
+    state_dir = tmp_path / "state"
+    work = tmp_path / "work"
+    doc_target = work / "docs" / "harness" / "components" / "hooks-and-gates.md"
+    doc_target.parent.mkdir(parents=True, exist_ok=True)
+    doc_target.write_text("# Docs\n", encoding="utf-8")
+
+    sid_doc = str(uuid.uuid4())
+    run_hook(
+        "post",
+        {
+            "conversationId": sid_doc,
+            "cwd": str(work),
+            "toolCall": {"name": "edit_file", "args": {"Path": str(doc_target)}},
+        },
+        state_dir,
+        cwd=work,
+    )
+    out_doc, _ = run_hook(
+        "stop", {"conversationId": sid_doc, "cwd": str(work)}, state_dir, cwd=work
+    )
+    assert out_doc == {}, (
+        f"Markdown doc under components/ should not trigger frontend stop gate, got {out_doc}"
+    )
+
+    # Positive control: actual TS/JS code under components/ must still trigger frontend verification
+    ts_target = work / "src" / "components" / "Button.ts"
+    ts_target.parent.mkdir(parents=True, exist_ok=True)
+    ts_target.write_text("export const Button = () => null;\n", encoding="utf-8")
+    sid_ts = str(uuid.uuid4())
+    run_hook(
+        "post",
+        {
+            "conversationId": sid_ts,
+            "cwd": str(work),
+            "toolCall": {"name": "edit_file", "args": {"Path": str(ts_target)}},
+        },
+        state_dir,
+        cwd=work,
+    )
+    out_ts, _ = run_hook(
+        "stop", {"conversationId": sid_ts, "cwd": str(work)}, state_dir, cwd=work
+    )
+    assert out_ts.get("decision") == "continue" and "FRONTEND" in out_ts.get(
+        "reason", ""
+    ), f"TS file under components/ must still trigger frontend stop gate, got {out_ts}"

@@ -4,6 +4,23 @@
 
 ---
 
+## [v1.1.2] - 2026-12-12 — `/retro` 复盘沉淀：修复前端误判、接通云端架构/类型检查与刷新基线状态
+
+### 面向使用者的变更摘要
+- **本次发生了什么变化？**
+  1. **修复 `execution-gate` 误把组件文档判成前端代码**：`gate_core.py` 的 `is_front()` 改为仅对真实前端后缀或前端目录下的源码文件生效，修改 `docs/harness/components/*.md` 不再误触发“缺少 Chrome DevTools 验证”拦截，并补齐回归测试。
+  2. **接通已有但未上云的静态质量闸**：`.github/workflows/pr-fast.yml` 新增云端架构分层边界检查（`tools.eng_checks --arch`）与文档规则检查（`tools.doc_checks --changed`）；`pyproject.toml` 的 `mypy` 范围扩展至 `scripts/`、`workflows/`、`tools/`。
+  3. **清理历史文档误导与刷新验收状态**：为 2026-12-11 两份旧基线文档顶部添加“历史快照”头标指向 [docs/harness/README.md](README.md)，并将 [ACCEPTANCE-REPORT.md](ACCEPTANCE-REPORT.md) 更新为 PR #1 已合入且 `main` 分支保护已生效的最新事实。
+- **为什么变化？**
+  执行 `/retro` 会话复盘，按“结构化自动化检查优先于散文”原则把复盘暴露的误判 Bug 与云端检查缺口一次性固化进代码与 CI。
+- **哪些组件受到影响？**
+  - 代码与配置：`modules/execution-gate/scripts/gate_core.py`、`modules/execution-gate/tests/test_verify_state_machine.py`、`.github/workflows/pr-fast.yml`、`pyproject.toml`。
+  - 文档：`docs/2026-12-11-antigravity-baseline.md`、`docs/2026-12-11-plugin-health-audit.md`、`docs/harness/ACCEPTANCE-REPORT.md`、`docs/harness/components/hooks-and-gates.md`、`docs/harness/components/scripts-contracts-and-ci.md`、`docs/harness/CHANGELOG.md`。
+- **原有操作方式是否发生变化？**
+  无破坏性变化；以后修改 `docs/harness/components/` 下的手册不再遇到前端验证误拦，PR 云端检查覆盖更完整。
+
+---
+
 ## [v1.1.1] - 2026-12-12 — 全流程工作流验收加固：修复技能发布门禁误拦、封堵绕过与优化新手文档
 
 ### 面向使用者的变更摘要

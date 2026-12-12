@@ -1,5 +1,6 @@
 # Antigravity 全量插件健康度体检与安全升级记录
 
+> **历史快照提示**：本文档为 2026-12-11 的历史体检记录，仅作演进溯源保留；当前最新的已启用插件与组件资产状态以 [docs/harness/component-inventory.md](harness/component-inventory.md) 为准。  
 > **体检日期**：2026-12-11  
 > **脱敏说明**：本仓库为公开仓库，所有本机路径均以 `%USERPROFILE%` / `~` 代替，不含个人凭据或主机标识。
 

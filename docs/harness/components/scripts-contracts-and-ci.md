@@ -72,6 +72,6 @@
 
 | 流水线文件 | 工作流名称 | 触发时机 | 执行内容与作用 |
 |---|---|---|---|
-| `.github/workflows/pr-fast.yml` | `PR 快检查`（Job: `fast`） | Pull Request | 限时 5 分钟：跑 `ruff check .`、`ruff format --check .`、`mypy` + `scripts/related_tests.py`（仅跑受改动影响的快测试）。 |
+| `.github/workflows/pr-fast.yml` | `PR 快检查`（Job: `fast`） | Pull Request | 限时 5 分钟：跑 `ruff check .`、`ruff format --check .`、`mypy`（覆盖 `app`/`tests`/`scripts`/`workflows`/`tools`）、`python -m tools.eng_checks --arch`、`python -m tools.doc_checks --changed` + `scripts/related_tests.py`（仅跑受改动影响的快测试）。 |
 | `.github/workflows/docs-governance.yml` | `文档同步治理门禁`（Job: `docs-governance`） | Pull Request & Push to `main` | **【第二层独立合并闸门】**：独立运行 `scripts/docs_governance.py --check-all --mode pr --base origin/<base>`，校验资产一致性、链接、敏感信息防泄漏、工作流改动增量文档同步与变更摘要。**配置为 `main` 分支 Required Status Check，失败即阻止合并。** |
 | `.github/workflows/main-full.yml` | `主分支全量测试`（Job: `full`） | Push to `main` | 合入 `main` 后跑全量 `pytest`（包含 `@pytest.mark.slow` 慢测试），作为发布基线。 |
