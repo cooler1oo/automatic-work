@@ -1,18 +1,24 @@
 # automatic-work
 
-Antigravity 工作流设计与规范档案仓库（基于 `ai-era-ci-template` Python 骨架创建）。
+Antigravity 工作流设计与规范档案仓库（承载 `eng-flow` v1.0.0 插件与完整 Harness 知识基准治理体系）。
 
-- **当前环境规范与闸门基线**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)（已脱敏，涵盖定制体系、原生 `run_workflow` 规范、软规范优先级、硬闸门 Hooks 与仓库 CI 现状）。
-- **全量插件健康度体检与本机改造档案**：见 [docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)。
-- **核心术语表与架构决策**：见 [GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
+- **📘 Harness 完整使用与学习手册（首选入口）**：见 [docs/harness/README.md](docs/harness/README.md)（面向非专业使用者的全局入门、架构图、112 个组件全量百科、场景指南、端到端教程、故障排查、学习路线与双层文档同步治理）。
+- **🤝 使用者交接指南 & 验收报告**：见 [docs/harness/HANDOVER.md](docs/harness/HANDOVER.md) · [docs/harness/ACCEPTANCE-REPORT.md](docs/harness/ACCEPTANCE-REPORT.md) · [docs/harness/CHANGELOG.md](docs/harness/CHANGELOG.md)。
+- **历史基线档案与架构决策**：见 [docs/2026-12-11-antigravity-baseline.md](docs/2026-12-11-antigravity-baseline.md)、[docs/2026-12-11-plugin-health-audit.md](docs/2026-12-11-plugin-health-audit.md)、[GLOSSARY.md](GLOSSARY.md) 与 [docs/adr/](docs/adr/2026-12-11-0001-keep-agy-dart-over-agy-fast.md)。
+
+---
+
+## 附：Python 仓库骨架与分层 CI 说明（供新建业务项目参考）
+
+> **日常使用提示**：如果你只是使用本仓库的 Antigravity Harness 与 `eng-flow` 工作流，只需直接阅读顶部的 [docs/harness/README.md](docs/harness/README.md) 即可，**不需要**按下面步骤克隆模板或删除 `app/`。下方说明仅保留给基于本骨架新建 Python 业务项目时参考。
 
 检查拆成三个时候：
 
 | | 什么时候跑 | 查什么 | 放在哪 |
 |---|---|---|---|
-| ① | 每次 `git commit` 之前 | 格式、lint（几秒） | `.pre-commit-config.yaml` |
-| ② | 开 PR 时 | 只跑和这次改动相关的测试，限时 5 分钟 | `.github/workflows/pr-fast.yml` |
-| ③ | 合进 `main` 之后 | 全部测试，含慢测试 | `.github/workflows/main-full.yml` |
+| ① | 每次 `git commit` 之前 | 格式、lint、文档治理（几秒） | `.pre-commit-config.yaml` |
+| ② | 开 PR 时 | 相关测试（限时 5 分钟）+ 独立文档同步治理门禁 | `.github/workflows/pr-fast.yml` · `.github/workflows/docs-governance.yml` |
+| ③ | 合进 `main` 之后 | 全部测试，含慢测试 + 主分支知识基准全量一致性 | `.github/workflows/main-full.yml` · `.github/workflows/docs-governance.yml` |
 
 ## 开始用
 

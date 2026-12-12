@@ -49,6 +49,12 @@ repos:
         language: system
         files: ^docs/.*\.md$
         pass_filenames: false
+      - id: docs-governance
+        name: Harness 知识基准与文档同步治理检查（Fail-Closed）
+        entry: python -B scripts/docs_governance.py --check-all --mode staged
+        language: system
+        always_run: true
+        pass_filenames: false
       - id: commit-message
         name: 提交信息（格式 + 正文 + 必须写验证）
         entry: python -B -m tools.eng_checks --commit-msg

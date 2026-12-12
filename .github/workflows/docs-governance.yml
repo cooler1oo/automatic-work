@@ -1,0 +1,36 @@
+# 第二层独立合并闸门：验证 Harness 知识基准一致性与工作流变更增量文档同步（Fail-Closed）
+name: 文档同步治理门禁
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs-governance:
+    name: docs-governance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 独立校验知识基准一致性与工作流变更文档同步（PR 模式）
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python scripts/docs_governance.py --check-all --mode pr --base "origin/${BASE_REF}"
+      - name: 校验主分支知识基准全量一致性（Push 模式）
+        if: ${{ github.event_name == 'push' }}
+        run: python scripts/docs_governance.py --check-consistency

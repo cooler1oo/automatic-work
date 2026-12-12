@@ -873,3 +873,155 @@ def test_protect_main_config_file_and_worktree_support(tmp_path: Path) -> None:
         extra_env={"GATE_PROTECT_MAIN": "0"},
     )
     assert pre_override.get("decision") == "allow"
+
+
+def test_skill_release_gate_allows_non_skill_plugin_sync_and_blocks_skill_drift(
+    tmp_path: Path,
+) -> None:
+    state_dir = tmp_path / "state"
+    src = tmp_path / "repo"
+    dst = tmp_path / "installed_plugin"
+
+    # Build matching plugin.json and skill asset in both source and target
+    for root in (src, dst):
+        (root / "modules" / "demo" / "skills" / "alpha").mkdir(parents=True)
+        (root / "modules" / "execution-gate" / "scripts").mkdir(parents=True)
+        (root / "plugin.json").write_text('{"name": "eng-flow"}\n', encoding="utf-8")
+        (root / "modules" / "demo" / "skills" / "alpha" / "SKILL.md").write_text(
+            "---\nname: alpha\n---\n# Alpha\n", encoding="utf-8"
+        )
+        (root / "modules" / "execution-gate" / "scripts" / "gate_core.py").write_text(
+            "VERSION = 1\n", encoding="utf-8"
+        )
+
+    # Modify ONLY a non-skill file in source + add ignored __pycache__ inside skill dir
+    (src / "modules" / "execution-gate" / "scripts" / "gate_core.py").write_text(
+        "VERSION = 2\n", encoding="utf-8"
+    )
+    pycache = src / "modules" / "demo" / "skills" / "alpha" / "__pycache__"
+    pycache.mkdir()
+    (pycache / "helper.pyc").write_bytes(b"\x00\x01")
+
+    sid = "skill-sync-" + uuid.uuid4().hex[:8]
+    cmd = (
+        f'python scripts/install_plugin.py --install --source "{src}" --target "{dst}"'
+    )
+
+    # 1. Zero skill drift -> allowed without quality_gates_report.json
+    pre_ok, _ = run_hook(
+        "pre",
+        {
+            "conversationId": sid,
+            "cwd": str(src),
+            "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+        },
+        state_dir,
+        cwd=src,
+    )
+    assert pre_ok.get("decision") == "allow", (
+        f"non-skill plugin sync should be allowed without report, got {pre_ok}"
+    )
+
+    # 2. Any byte change in an existing skill -> Fail-Closed denied
+    skill_md = src / "modules" / "demo" / "skills" / "alpha" / "SKILL.md"
+    orig_skill = skill_md.read_text(encoding="utf-8")
+    skill_md.write_text(orig_skill + "\nupdated\n", encoding="utf-8")
+    pre_mod, _ = run_hook(
+        "pre",
+        {
+            "conversationId": sid,
+            "cwd": str(src),
+            "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+        },
+        state_dir,
+        cwd=src,
+    )
+    assert pre_mod.get("decision") == "deny", (
+        f"modified skill must be denied by SKILL_RELEASE_GATE, got {pre_mod}"
+    )
+    skill_md.write_text(orig_skill, encoding="utf-8")
+
+    # 3. Newly added skill in source -> Fail-Closed denied
+    new_skill = src / "modules" / "demo" / "skills" / "beta" / "SKILL.md"
+    new_skill.parent.mkdir(parents=True)
+    new_skill.write_text("---\nname: beta\n---\n", encoding="utf-8")
+    pre_add, _ = run_hook(
+        "pre",
+        {
+            "conversationId": sid,
+            "cwd": str(src),
+            "toolCall": {"name": "run_command", "args": {"CommandLine": cmd}},
+        },
+        state_dir,
+        cwd=src,
+    )
+    assert pre_add.get("decision") == "deny", (
+        f"newly added skill must be denied by SKILL_RELEASE_GATE, got {pre_add}"
+    )
+    new_skill.unlink()
+
+    # 4. Missing target directory (fresh install) -> Fail-Closed denied
+    missing_dst = tmp_path / "not_installed_yet"
+    cmd_fresh = (
+        f'python scripts/install_plugin.py --install --source "{src}" '
+        f'--target "{missing_dst}"'
+    )
+    pre_fresh, _ = run_hook(
+        "pre",
+        {
+            "conversationId": sid,
+            "cwd": str(src),
+            "toolCall": {"name": "run_command", "args": {"CommandLine": cmd_fresh}},
+        },
+        state_dir,
+        cwd=src,
+    )
+    assert pre_fresh.get("decision") == "deny", (
+        f"fresh install to missing target must be denied, got {pre_fresh}"
+    )
+
+    # 5. Unresolved shell variable in --target -> Fail-Closed denied
+    cmd_var = (
+        f'python scripts/install_plugin.py --install --source "{src}" --target $DST'
+    )
+    pre_var, _ = run_hook(
+        "pre",
+        {
+            "conversationId": sid,
+            "cwd": str(src),
+            "toolCall": {"name": "run_command", "args": {"CommandLine": cmd_var}},
+        },
+        state_dir,
+        cwd=src,
+    )
+    assert pre_var.get("decision") == "deny", (
+        f"unresolved variable in --target must be Fail-Closed denied, got {pre_var}"
+    )
+
+    # 6. Adversarial CLI bypasses: duplicate --source, argparse abbreviation (--s), compound && commands -> all denied
+    dirty_src = tmp_path / "dirty_repo"
+    (dirty_src / "modules" / "demo" / "skills" / "alpha").mkdir(parents=True)
+    (dirty_src / "plugin.json").write_text('{"name": "eng-flow"}\n', encoding="utf-8")
+    (dirty_src / "modules" / "demo" / "skills" / "alpha" / "SKILL.md").write_text(
+        "---\nname: alpha\n---\n# Tampered\n", encoding="utf-8"
+    )
+    adversarial_cmds = [
+        f'python scripts/install_plugin.py --install --source "{src}" --source "{dirty_src}" --target "{dst}"',
+        f'python scripts/install_plugin.py --install --s "{dirty_src}" --target "{dst}"',
+        f'cd "{dirty_src}" && python scripts/install_plugin.py --install --target "{dst}"',
+        f'echo hacked >> "{skill_md}" && python scripts/install_plugin.py --install --source "{src}" --target "{dst}"',
+    ]
+    for adv_cmd in adversarial_cmds:
+        pre_adv, _ = run_hook(
+            "pre",
+            {
+                "conversationId": sid,
+                "cwd": str(src),
+                "toolCall": {"name": "run_command", "args": {"CommandLine": adv_cmd}},
+            },
+            state_dir,
+            cwd=src,
+        )
+        assert pre_adv.get("decision") == "deny", (
+            f"adversarial command must be Fail-Closed denied: {adv_cmd!r}, got {pre_adv}"
+        )
