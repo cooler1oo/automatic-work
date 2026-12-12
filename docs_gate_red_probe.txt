@@ -1,1 +1,0 @@
-﻿Temporary probe to empirically verify GitHub docs-governance Fail-Closed red block on PR #1.
